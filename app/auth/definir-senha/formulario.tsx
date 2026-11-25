@@ -42,7 +42,7 @@ export function FormularioDefinirSenha() {
         const desc = hash.get("error_description") ?? query.get("error_description") ?? "";
         setEstado({
           fase: "invalido",
-          motivo: /expired|invalid/i.test(desc) ? "O link venceu ou já foi usado. Peça um convite novo ao administrador." : desc || "Link inválido.",
+          motivo: /expired|invalid/i.test(desc) ? "O link venceu ou já foi usado. Peça outro em “Esqueci a senha”, na tela de entrada." : desc || "Link inválido.",
         });
         return;
       }
@@ -70,13 +70,13 @@ export function FormularioDefinirSenha() {
         }
       } catch (e) {
         const m = e instanceof Error ? e.message : "";
-        setEstado({ fase: "invalido", motivo: /expired|invalid|not found/i.test(m) ? "O link venceu ou já foi usado. Peça um convite novo ao administrador." : m || "Não consegui validar o link." });
+        setEstado({ fase: "invalido", motivo: /expired|invalid|not found/i.test(m) ? "O link venceu ou já foi usado. Peça outro em “Esqueci a senha”, na tela de entrada." : m || "Não consegui validar o link." });
         return;
       }
 
       const { data } = await supabase.auth.getUser();
       if (!data.user) {
-        setEstado({ fase: "invalido", motivo: "Link inválido ou vencido. Peça um convite novo ao administrador." });
+        setEstado({ fase: "invalido", motivo: "Link inválido ou vencido. Peça outro em “Esqueci a senha”, na tela de entrada." });
         return;
       }
       setEstado({ fase: "pronto", email: data.user.email ?? null });

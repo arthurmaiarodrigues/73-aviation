@@ -24,7 +24,7 @@ export default function PaginaDefinirSenha() {
           <Logo className="mb-10 md:hidden" fundo="claro" />
           <h1 className="text-2xl font-semibold">Definir senha</h1>
           <p className="mt-1 text-sm text-marinho-300">
-            Você foi convidado para o 73 Aviation. Escolha a senha com que vai entrar.
+            Escolha a senha com que vai entrar no app.
           </p>
           <FormularioDefinirSenha />
         </div>

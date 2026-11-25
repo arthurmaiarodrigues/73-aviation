@@ -52,7 +52,10 @@ export function FormularioLogin({ proximo }: { proximo?: string }) {
       <BotaoEntrar />
 
       <p className="text-xs text-marinho-300">
-        Esqueceu a senha? Peça ao administrador para redefinir.
+        Esqueceu a senha?{" "}
+        <a href="/auth/esqueci" className="text-laranja-700 hover:underline">
+          Criar uma senha nova
+        </a>
       </p>
       <p className="text-xs text-marinho-300">
         Primeira vez no celular?{" "}
