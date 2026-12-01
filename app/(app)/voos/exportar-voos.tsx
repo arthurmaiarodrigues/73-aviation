@@ -110,7 +110,7 @@ function Janela({ socios, naturezas, atual, aoFechar }: { socios: Opcao[]; natur
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">Exportar os voos</h2>
-            <p className="text-sm text-marinho-300">Uma coluna de horas por sócio e uma aba com o resumo de cada um — as mesmas horas do Fechamento.</p>
+            <p className="text-sm text-marinho-300">Uma coluna de horas por sócio, o resumo de cada um (as mesmas horas do Fechamento) e os dias que cada um ficou com o avião.</p>
           </div>
           <button type="button" onClick={aoFechar} aria-label="Fechar" className="rounded p-1 text-marinho-300 hover:text-laranja-700">
             <X className="size-5" aria-hidden />

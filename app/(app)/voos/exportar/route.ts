@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { usuarioDaSessao } from "@/lib/perfil";
 import { aeronaveAtiva, listarSocios } from "@/lib/dados/cadastros";
 import { listarVoos, periodoDoFiltro, type FiltroVoos } from "@/lib/dados/voos";
+import { estadiasDoAviao } from "@/lib/dados/dias-com-aviao";
 import { AGRUPAMENTOS, planilhaDosVoos, type Agrupar } from "@/lib/dados/voos-exportar";
 import { responderPlanilha } from "@/lib/dados/responder-planilha";
 
@@ -37,8 +38,10 @@ export async function GET(request: Request) {
 
   try {
     const aeronave = await aeronaveAtiva();
-    const [voos, socios] = await Promise.all([listarVoos(aeronave.id, filtro, 5000), listarSocios()]);
-    const { wb, nome, subtitulos } = planilhaDosVoos(voos, socios, filtro, url.searchParams.get("formato") === "pdf", agrupar);
+    // Os dias com o avião saem de TODOS os voos (a troca de mãos fora da base some num filtro) e são cortados pelo período.
+    const [voos, todos, socios] = await Promise.all([listarVoos(aeronave.id, filtro, 5000), listarVoos(aeronave.id, {}, 5000), listarSocios()]);
+    const estadias = estadiasDoAviao(todos, aeronave.base_icao);
+    const { wb, nome, subtitulos } = planilhaDosVoos(voos, socios, filtro, url.searchParams.get("formato") === "pdf", agrupar, estadias);
     return await responderPlanilha(request, wb, nome, subtitulos);
   } catch (e) {
     return new NextResponse(e instanceof Error ? e.message : "Não deu para gerar o arquivo.", { status: 500, headers: { "content-type": "text/plain; charset=utf-8" } });
