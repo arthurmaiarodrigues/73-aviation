@@ -3,7 +3,7 @@ import "server-only";
 import ExcelJS from "exceljs";
 
 import { DATA_BR, DECIMAL_1, adicionarTotal, dataExcel, formatarCabecalho, nomeArquivo } from "@/lib/dados/exportacao";
-import { diasPorSocio, type Estadia } from "@/lib/dados/dias-com-aviao";
+import { diasPorVoo, type Estadia } from "@/lib/dados/dias-com-aviao";
 import type { FiltroVoos, VooLinha } from "@/lib/dados/voos";
 import { ROTULO_NATUREZA } from "@/lib/tipos";
 
@@ -39,8 +39,8 @@ import { ROTULO_NATUREZA } from "@/lib/tipos";
  * e mostrados JUNTO DAS HORAS — "anexo dos dias voados, juntamente com o
  * fechamento das horas, nos relatórios agrupados; e no total de horas, o total
  * de dias, sem usar essa planilha unitária":
- *   · por sócio / sócio e mês: coluna DIAS ao lado da PARTE DO SÓCIO, preenchida
- *     nos totais (do mês, do sócio e o geral);
+ *   · por sócio / sócio e mês: coluna DIAS ao lado da PARTE DO SÓCIO, com os
+ *     dias de cada voo e a soma nos totais, igual às horas (diasPorVoo);
  *   · por mês / sem agrupar: depois do total de horas de cada mês, a linha
  *     "DIAS COM O AVIÃO" com os dias de cada sócio na coluna dele, e no pé o
  *     total de dias do período;
@@ -95,14 +95,11 @@ function pintar(linha: ExcelJS.Row, colunas: number, cor: string) {
  * cabeçalhos curtos; o Excel continua completo.
  */
 export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: FiltroVoos, paraPdf = false, agrupar: Agrupar = "", estadias: Estadia[] = []) {
-  const dias = diasPorSocio(estadias, filtro.de, filtro.ate);
-  /** Os dias de cada sócio num mês (AAAA-MM), dentro do período do filtro. */
-  const diasDoMes = (mes: string) => {
-    const [a, m] = mes.split("-").map(Number);
-    const inicio = `${mes}-01`;
-    const fim = `${mes}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, "0")}`;
-    return diasPorSocio(estadias, filtro.de && filtro.de > inicio ? filtro.de : inicio, filtro.ate && filtro.ate < fim ? filtro.ate : fim);
-  };
+  const porVoo = diasPorVoo(estadias, filtro.de, filtro.ate);
+  const diasDoVoo = (v: VooLinha, s: Socio) => porVoo.get(v.id)?.get(s.id) ?? 0;
+  /** Dias de um sócio numa lista de voos: a soma dos dias de cada voo, como as horas. */
+  const somaDias = (lista: VooLinha[], s: Socio) => lista.reduce((n, v) => n + diasDoVoo(v, s), 0);
+  const diasDaLista = (lista: VooLinha[]) => new Map(socios.map((s) => [s.id, somaDias(lista, s)]));
   const doSocio = filtro.socio && filtro.socio !== "SOCIEDADE" ? (socios.find((s) => s.id === filtro.socio) ?? null) : null;
   // Os sócios que aparecem nos voos; com um sócio escolhido, só ele.
   const sociosDosVoos = doSocio
@@ -137,7 +134,7 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
     ...(porSocio
       ? [
           { header: doSocio ? `PARTE DE ${doSocio.apelido}` : "PARTE DO SÓCIO", key: "parte", width: 16, style: { numFmt: DECIMAL_1 } },
-          // Os dias com o avião só aparecem nos totais (um voo não é um dia).
+          // Os dias com o avião de cada voo (cada dia num voo só) e a soma nos totais.
           { header: "DIAS", key: "dias", width: 7 },
         ]
       : colunasSocio.map((s) => ({ header: doSocio ? `PARTE DE ${s.apelido}` : s.apelido, key: `s_${s.id}`, width: Math.max(12, s.apelido.length + 4), style: { numFmt: DECIMAL_1 } }))),
@@ -179,7 +176,10 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
       situacao: paraPdf && v.status === "CONFIRMADO" && !v.pendente_horimetro ? "OK" : v.horimetro_final === null && v.horimetro_inicial !== null && !v.hora_pouso ? "EM VOO" : v.pendente_horimetro ? "HORÍMETRO PENDENTE" : v.status,
       obs: v.observacao ?? "",
     };
-    if (de) linha.parte = v.partes[de.id] ?? 0;
+    if (de) {
+      linha.parte = v.partes[de.id] ?? 0;
+      linha.dias = diasDoVoo(v, de);
+    }
     for (const s of colunasSocio) linha[`s_${s.id}`] = v.partes[s.id] ?? null;
     ws.addRow(linha);
   }
@@ -227,13 +227,13 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
         grupo(s.apelido);
         for (const [mes, doMes] of agruparPor(dele, mesDe)) {
           for (const v of doMes) linhaDoVoo(v, s);
-          subtotal(`${nomeDoMes(mes)} — ${doMes.length} VOO${doMes.length === 1 ? "" : "S"}`, doMes, s, diasDoMes(mes).get(s.id) ?? 0);
+          subtotal(`${nomeDoMes(mes)} — ${doMes.length} VOO${doMes.length === 1 ? "" : "S"}`, doMes, s, somaDias(doMes, s));
         }
-        subtotal(`TOTAL DE ${s.apelido} NO PERÍODO`, dele, s, dias.get(s.id) ?? 0);
+        subtotal(`TOTAL DE ${s.apelido} NO PERÍODO`, dele, s, somaDias(dele, s));
       } else {
         grupo(s.apelido);
         for (const v of dele) linhaDoVoo(v, s);
-        subtotal(`TOTAL DE ${s.apelido}`, dele, s, dias.get(s.id) ?? 0);
+        subtotal(`TOTAL DE ${s.apelido}`, dele, s, somaDias(dele, s));
       }
     }
   } else if (porMes) {
@@ -242,7 +242,7 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
       grupo(nomeDoMes(mes));
       for (const v of doMes) linhaDoVoo(v);
       subtotal(`TOTAL DE ${nomeDoMes(mes)}`, doMes);
-      linhaDeDias(`DIAS COM O AVIÃO EM ${nomeDoMes(mes)}`, diasDoMes(mes));
+      linhaDeDias(`DIAS COM O AVIÃO EM ${nomeDoMes(mes)}`, diasDaLista(doMes));
     }
   } else {
     for (const v of ordem) linhaDoVoo(v);
@@ -252,8 +252,9 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
   const totalPorSocio = sociosDosVoos.map((s) => somaParte(voos, s));
   const somaPartes = umDecimo(totalPorSocio.reduce((t, h) => t + h, 0));
   // Agrupado por sócio, o pé é a soma das partes de todos (= as horas voadas, cada voo uma vez).
-  const somaDias = sociosDosVoos.reduce((t, s) => t + (dias.get(s.id) ?? 0), 0);
-  if (porSocio) adicionarTotal(ws, ["TOTAL GERAL — TODOS OS SÓCIOS", ...vazias(), somaPartes, somaDias]);
+  const dias = diasDaLista(voos);
+  const diasDeTodos = sociosDosVoos.reduce((n, s) => n + (dias.get(s.id) ?? 0), 0);
+  if (porSocio) adicionarTotal(ws, ["TOTAL GERAL — TODOS OS SÓCIOS", ...vazias(), somaPartes, diasDeTodos]);
   else {
     // O total de horas e, por último (é o pé do PDF), os dias de cada sócio no período.
     adicionarTotal(ws, ["TOTAL DE HORAS", ...vazias(), totalHoras, ...totalPorSocio]);
@@ -315,7 +316,7 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
     formatarCabecalho(rm, colunasMes.length);
     for (const [mes, doMes] of agruparPor(ordem, mesDe)) {
       const linha: Record<string, unknown> = { mes: nomeDoMes(mes), voos: doMes.length, horas: somaHoras(doMes) };
-      const diasMes = diasDoMes(mes);
+      const diasMes = diasDaLista(doMes);
       for (const s of sociosDosVoos) {
         linha[`s_${s.id}`] = somaParte(doMes, s);
         linha[`d_${s.id}`] = diasMes.get(s.id) ?? 0;
