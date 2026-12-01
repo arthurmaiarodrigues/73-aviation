@@ -2,7 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import sharp from "sharp";
 
 import { CATEGORIAS_VALIDAS } from "@/lib/comprovante/ler";
-import { lerLinhaDigitavel } from "./linha";
+import { linhaExata } from "./extrair";
+import { lerLinhaDigitavel, type LinhaLida } from "./linha";
 
 /**
  * Leitura de boleto (foto ou PDF) para a tela de contas a pagar: beneficiário,
@@ -29,6 +30,10 @@ export type BoletoLido = {
   pix_copia_cola: string | null;
   /** O vencimento e o valor vieram da linha digitável conferida. */
   conferido: boolean;
+  /** De onde veio a linha: texto do PDF, barras da foto ou leitura da IA. */
+  linha_fonte: "PDF" | "BARRAS" | "IA" | null;
+  /** A linha devolvida fecha em todos os dígitos verificadores. */
+  linha_confere: boolean;
   confianca: number;
   observacao: string;
 };
@@ -80,16 +85,109 @@ async function prepararImagem(bytes: Buffer): Promise<Buffer> {
   return (maior > 1568 ? imagem.resize({ width: 1568, height: 1568, fit: "inside" }) : imagem).jpeg({ quality: 90 }).toBuffer();
 }
 
+/** O arquivo como a IA recebe: PDF inteiro ou a foto desvirada e reduzida. */
+async function blocoDoArquivo(bytes: Buffer, tipo: string): Promise<Anthropic.ContentBlockParam> {
+  return tipo === "application/pdf"
+    ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: bytes.toString("base64") } }
+    : { type: "image", source: { type: "base64", media_type: "image/jpeg", data: (await prepararImagem(bytes)).toString("base64") } };
+}
+
+/**
+ * Metades da foto em resolução maior: a linha digitável é letra miúda, e a
+ * foto inteira chega reduzida à IA. Cortada ao meio (com sobra), cada
+ * metade chega com o dobro de detalhe.
+ */
+async function metadesDaFoto(bytes: Buffer): Promise<Anthropic.ContentBlockParam[]> {
+  const desvirada = await sharp(bytes, { failOn: "none" }).rotate().toBuffer();
+  const meta = await sharp(desvirada).metadata();
+  const largura = meta.width ?? 0;
+  const altura = meta.height ?? 0;
+  if (!largura || !altura) return [];
+  const metade = Math.ceil(altura * 0.6);
+  const cortes = [
+    { left: 0, top: 0, width: largura, height: Math.min(metade, altura) },
+    { left: 0, top: Math.max(0, altura - metade), width: largura, height: Math.min(metade, altura) },
+  ];
+  return Promise.all(
+    cortes.map(async (c) => ({
+      type: "image" as const,
+      source: {
+        type: "base64" as const,
+        media_type: "image/jpeg" as const,
+        data: (await sharp(desvirada).extract(c).resize({ width: 1568, height: 1568, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 92 }).toBuffer()).toString("base64"),
+      },
+    })),
+  );
+}
+
+const FERRAMENTA_LINHA: Anthropic.Tool = {
+  name: "registrar_linha",
+  description: "Registra a linha digitável do boleto, grupo a grupo.",
+  input_schema: {
+    type: "object",
+    properties: {
+      grupos: {
+        type: "array",
+        items: { type: "string" },
+        description: "Os grupos da linha como impressos, só dígitos em cada um. Cobrança: 5 grupos (10, 11, 11, 1 e 14 dígitos). Conta de consumo: 4 grupos de 12.",
+      },
+    },
+    required: ["grupos"],
+  },
+};
+
+const PROMPT_LINHA = `Transcreva SÓ a linha digitável deste boleto (a sequência de números grande, acima do código de barras ou no topo do recibo).
+Copie dígito a dígito, grupo a grupo, como está impresso — sem pontos, sem espaços dentro do grupo. Boleto de banco tem 5 grupos: 10, 11, 11, 1 e 14 dígitos (o 1º e o 2º/3º grupos aparecem impressos como 5.5, 5.6 e 5.6). Conta de consumo (começa com 8) tem 4 grupos de 12.
+Não complete dígito que não dá para ler e não ajuste para "fechar": se não ler, devolva os grupos que conseguiu.`;
+
+/** Segunda leitura, só da linha, quando a primeira não fecha. */
+async function relerLinhaComIa(cliente: Anthropic, bytes: Buffer, tipo: string): Promise<LinhaLida | null> {
+  const blocos = tipo === "application/pdf" ? [await blocoDoArquivo(bytes, tipo)] : await metadesDaFoto(bytes);
+  if (blocos.length === 0) return null;
+  const resposta = await cliente.messages.create(
+    {
+      model: MODELO,
+      max_tokens: 400,
+      thinking: { type: "disabled" },
+      tools: [FERRAMENTA_LINHA],
+      tool_choice: { type: "tool", name: "registrar_linha" },
+      messages: [{ role: "user", content: [...blocos, { type: "text", text: PROMPT_LINHA }] }],
+    },
+    { timeout: TIMEOUT_MS },
+  );
+  const chamada = resposta.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === "registrar_linha");
+  const grupos = (chamada?.input as { grupos?: unknown })?.grupos;
+  if (!Array.isArray(grupos)) return null;
+  const lida = lerLinhaDigitavel(grupos.map((g) => String(g).replace(/\D/g, "")).join(""));
+  return lida?.valida ? lida : null;
+}
+
+/**
+ * Só a linha digitável, para o "reler o código" da tela: texto do PDF ou
+ * barras da foto; se não der, a IA lê de novo só a linha (duas tentativas).
+ */
+export async function relerLinha(bytes: Buffer, tipo: string): Promise<{ linha: LinhaLida; fonte: "PDF" | "BARRAS" | "IA" } | null> {
+  const exata = await linhaExata(bytes, tipo);
+  if (exata) return { linha: exata, fonte: exata.fonte };
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  if (!apiKey) return null;
+  const cliente = new Anthropic({ apiKey, maxRetries: 1 });
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    const lida = await relerLinhaComIa(cliente, bytes, tipo).catch(() => null);
+    if (lida) return { linha: lida, fonte: "IA" };
+  }
+  return null;
+}
+
 export async function lerBoleto(bytes: Buffer, tipo: string): Promise<BoletoLido & { modelo: string; duracao_ms: number }> {
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
   if (!apiKey) throw new Error("ANTHROPIC_API_KEY não está definida.");
   const cliente = new Anthropic({ apiKey, maxRetries: 1 });
   const comeco = Date.now();
 
-  const bloco: Anthropic.ContentBlockParam =
-    tipo === "application/pdf"
-      ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: bytes.toString("base64") } }
-      : { type: "image", source: { type: "base64", media_type: "image/jpeg", data: (await prepararImagem(bytes)).toString("base64") } };
+  // A linha exata (texto do PDF / barras da foto) corre junto com a IA.
+  const exataPromessa = linhaExata(bytes, tipo);
+  const bloco = await blocoDoArquivo(bytes, tipo);
 
   const resposta = await cliente.messages.create(
     {
@@ -116,8 +214,27 @@ export async function lerBoleto(bytes: Buffer, tipo: string): Promise<BoletoLido
   let valor = num(b.valor);
   const avisos: string[] = [];
 
+  // De onde vem a linha, do mais confiável ao menos: texto do PDF / barras,
+  // a leitura da IA quando fecha, e uma segunda leitura só da linha.
+  const exata = await exataPromessa;
+  const daIa = lerLinhaDigitavel(b.linha_digitavel);
+  let linha: LinhaLida | null = exata ?? (daIa?.valida ? daIa : null);
+  let fonte: BoletoLido["linha_fonte"] = exata ? exata.fonte : linha ? "IA" : null;
+  if (!linha && daIa) {
+    const relida = await relerLinhaComIa(cliente, bytes, tipo).catch(() => null);
+    if (relida) {
+      linha = relida;
+      fonte = "IA";
+    }
+  }
+  if (!linha && daIa) {
+    // Nenhuma leitura fechou: devolve a da IA para a pessoa conferir, com aviso.
+    linha = daIa;
+    fonte = "IA";
+    avisos.push("A LINHA DIGITÁVEL LIDA NÃO CONFERE — COMPARE COM O BOLETO OU TOQUE EM RELER O CÓDIGO");
+  }
+
   // A linha digitável, quando fecha, manda: é o que o banco cobra.
-  const linha = lerLinhaDigitavel(b.linha_digitavel);
   const conferido = Boolean(linha?.valida && linha.tipo === "COBRANCA");
   if (linha?.valida) {
     if (linha.valor !== null && valor !== null && Math.abs(linha.valor - valor) > 0.01) {
@@ -142,6 +259,8 @@ export async function lerBoleto(bytes: Buffer, tipo: string): Promise<BoletoLido
     linha_digitavel: linha?.digitos ?? null,
     pix_copia_cola: typeof b.pix_copia_cola === "string" && b.pix_copia_cola.trim().length > 40 ? b.pix_copia_cola.trim() : null,
     conferido,
+    linha_fonte: linha ? fonte : null,
+    linha_confere: Boolean(linha?.valida),
     confianca: Math.max(0, Math.min(1, Number(b.confianca ?? 0))),
     observacao: [String(b.observacao ?? "").trim(), ...avisos].filter(Boolean).join(" · "),
     modelo: MODELO,

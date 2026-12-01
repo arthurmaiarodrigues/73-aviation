@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { usuarioDaSessao } from "@/lib/perfil";
 import { BarraLateral } from "@/components/barra-lateral";
 import { Alerta } from "@/components/ui/alerta";
+import { VisorDeLinks } from "@/components/visor-de-links";
 import { sair } from "./sair";
 
 export default async function LayoutApp({ children }: { children: React.ReactNode }) {
@@ -35,6 +36,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
       <BarraLateral nome={usuario.nome} perfil={usuario.perfil} aoSair={sair} />
       {/* min-w-0: sem isso a tabela larga faz a página rolar de lado. */}
       <main className="min-w-0 flex-1 p-4 md:p-8">{children}</main>
+      <VisorDeLinks />
     </div>
   );
 }

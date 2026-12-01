@@ -95,6 +95,7 @@ export default async function PaginaConta({ params }: { params: Promise<{ id: st
               categoria_id: conta.categoria_id,
               linha_digitavel: conta.linha_digitavel,
               pix_copia_cola: conta.pix_copia_cola,
+              boleto_path: conta.boleto_path,
             }}
           />
         </CardContent>

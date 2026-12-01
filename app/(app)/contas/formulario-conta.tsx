@@ -4,7 +4,7 @@ import { ColarArquivo } from "@/components/anexar-arquivo";
 
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { FileText, Loader2, Paperclip } from "lucide-react";
+import { FileText, Loader2, Paperclip, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,9 +40,18 @@ export type ContaParaEditar = {
   categoria_id: number | null;
   linha_digitavel: string | null;
   pix_copia_cola: string | null;
+  /** O boleto já guardado, para o "reler o código". */
+  boleto_path?: string | null;
 };
 
-type Leitura = { confianca: number; conferido: boolean; observacao: string; beneficiario: string | null; semCadastro: string | null };
+type Leitura = { confianca: number; conferido: boolean; observacao: string; beneficiario: string | null; semCadastro: string | null; fonte: FonteLinha | null };
+type FonteLinha = "PDF" | "BARRAS" | "IA";
+
+const DE_ONDE: Record<FonteLinha, string> = {
+  PDF: "copiado do texto do PDF",
+  BARRAS: "lido das barras do código",
+  IA: "lido da imagem",
+};
 
 /** Boleto a pagar: vencimento, valor e o anexo — lidos da foto quando dá. */
 export function FormularioConta({
@@ -62,6 +71,9 @@ export function FormularioConta({
   const [lendo, setLendo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [leitura, setLeitura] = useState<Leitura | null>(null);
+  const [arquivoAtual, setArquivoAtual] = useState<File | null>(null);
+  const [relendo, setRelendo] = useState(false);
+  const [releitura, setReleitura] = useState<{ ok: boolean; texto: string } | null>(null);
 
   const [descricao, setDescricao] = useState(conta?.descricao ?? "");
   const [valor, setValor] = useState(conta ? conta.valor.toFixed(2).replace(".", ",") : "");
@@ -77,6 +89,8 @@ export function FormularioConta({
   async function tratarArquivo(arquivo: File | undefined) {
     if (!arquivo) return;
     setErro(null);
+    setArquivoAtual(arquivo);
+    setReleitura(null);
     setEnviando(true);
     // Sobe e manda ler ao mesmo tempo; a leitura é acessória.
     const leituraPromessa = ler(arquivo);
@@ -105,6 +119,7 @@ export function FormularioConta({
         descricao: string | null;
         categoria: string | null;
         conferido: boolean;
+        linha_fonte: FonteLinha | null;
         confianca: number;
         observacao: string;
       };
@@ -126,12 +141,39 @@ export function FormularioConta({
         if (achado) setFornecedorId(achado.id);
         else semCadastro = lido.beneficiario;
       }
-      setLeitura({ confianca: lido.confianca, conferido: lido.conferido, observacao: lido.observacao, beneficiario: lido.beneficiario, semCadastro });
+      setLeitura({ confianca: lido.confianca, conferido: lido.conferido, observacao: lido.observacao, beneficiario: lido.beneficiario, semCadastro, fonte: lido.linha_fonte });
       if (!lido.legivel) setErro("Anexei o boleto, mas não consegui ler os campos. Preencha à mão.");
     } catch (e) {
       setErro(`Boleto anexado, mas não consegui ler: ${e instanceof Error ? e.message : "falha"}. Preencha à mão.`);
     } finally {
       setLendo(false);
+    }
+  }
+
+  const boletoGuardado = boleto ?? conta?.boleto_path ?? null;
+  const podeReler = Boolean(arquivoAtual || boletoGuardado);
+
+  async function relerCodigo() {
+    setRelendo(true);
+    setReleitura(null);
+    try {
+      const form = new FormData();
+      if (arquivoAtual) form.append("arquivo", arquivoAtual);
+      else if (boletoGuardado) form.append("caminho", boletoGuardado);
+      const resp = await fetch("/api/boleto/linha", { method: "POST", body: form });
+      const r = (await resp.json()) as { erro?: string; linha: string | null; fonte: FonteLinha | null };
+      if (!resp.ok) throw new Error(r.erro ?? "falha");
+      if (r.linha && r.fonte) {
+        const mudou = r.linha !== digitos;
+        setLinha(r.linha);
+        setReleitura({ ok: true, texto: `Código ${DE_ONDE[r.fonte]} e conferido${mudou ? " — corrigido" : " — era o mesmo"}.` });
+      } else {
+        setReleitura({ ok: false, texto: "Não consegui reler o código. Digite olhando o boleto (ou anexe uma foto mais nítida, só da parte do código)." });
+      }
+    } catch (e) {
+      setReleitura({ ok: false, texto: `Não consegui reler: ${e instanceof Error ? e.message : "falha"}.` });
+    } finally {
+      setRelendo(false);
     }
   }
 
@@ -154,6 +196,7 @@ export function FormularioConta({
             <span className="flex flex-wrap items-center gap-2 text-xs text-marinho-300">
               lido da foto ({Math.round(leitura.confianca * 100)} %) — confira os campos
               {leitura.conferido && <Badge variant="ok">valor e vencimento conferidos pela linha digitável</Badge>}
+              {leitura.fonte && leitura.fonte !== "IA" && <Badge variant="ok">código {DE_ONDE[leitura.fonte]}</Badge>}
             </span>
           )}
         </div>
@@ -230,9 +273,26 @@ export function FormularioConta({
                 ? `código confere${linhaConfere.vencimento ? ` · vence ${linhaConfere.vencimento.split("-").reverse().join("/")}` : ""}${
                     linhaConfere.valor ? ` · R$ ${linhaConfere.valor.toFixed(2).replace(".", ",")}` : ""
                   }`
-                : `${digitos.length} dígitos — confira o código (o esperado são 47, ou 48 em conta de consumo)`}
+                : digitos.length === 47 || digitos.length === 48
+                  ? "o código não confere: algum dígito está errado. Compare com o boleto ou toque em reler."
+                  : `${digitos.length} dígitos — o código do boleto tem 47 (ou 48 em conta de consumo)`}
             </p>
           )}
+          {podeReler && (
+            <button
+              type="button"
+              onClick={relerCodigo}
+              disabled={relendo || lendo || enviando}
+              className={cn(
+                "inline-flex items-center gap-1.5 text-xs font-semibold hover:underline disabled:opacity-60",
+                linhaConfere && !linhaConfere.valida ? "text-laranja-700" : "text-marinho-300",
+              )}
+            >
+              {relendo ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+              {relendo ? "Relendo o código…" : "Reler o código do boleto"}
+            </button>
+          )}
+          {releitura && <p className={cn("text-xs", releitura.ok ? "text-ok" : "text-erro")}>{releitura.texto}</p>}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="pix_copia_cola">PIX copia e cola</Label>
