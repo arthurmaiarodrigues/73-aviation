@@ -28,6 +28,11 @@ import { ROTULO_NATUREZA } from "@/lib/tipos";
  *     MÊS (mês × sócio);
  *   · sócio e mês: um grupo para cada sócio em cada mês, o total do sócio
  *     depois dos meses dele, e a aba RESUMO POR MÊS.
+ * Depois de ver o primeiro PDF ("ficou confuso, deixa somente a parte do
+ * sócio, e separa os agrupamentos por página"): agrupado por sócio sai SÓ a
+ * coluna da parte dele — as horas do voo inteiro ao lado confundiam —, e cada
+ * grupo de cima (o sócio; no "por mês", o mês) começa numa página nova
+ * (quebra de página da planilha, que o PDF respeita).
  *
  * Aba 1 no layout da aba HORIMETRO da planilha antiga, com as colunas novas.
  * O PDF sai da mesma planilha (lib/pdf/planilha.ts).
@@ -107,7 +112,7 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
     { header: "POUSO", key: "pouso", width: 9 },
     { header: paraPdf ? "HORÍM. INI." : "HORÍMETRO INICIAL", key: "hi", width: 18, style: { numFmt: DECIMAL_1 } },
     { header: paraPdf ? "HORÍM. FIM" : "HORÍMETRO FINAL", key: "hf", width: 17, style: { numFmt: DECIMAL_1 } },
-    { header: paraPdf ? "HORAS" : "HORAS DO VOO", key: "horas", width: 13, style: { numFmt: DECIMAL_1 } },
+    ...(porSocio ? [] : [{ header: paraPdf ? "HORAS" : "HORAS DO VOO", key: "horas", width: 13, style: { numFmt: DECIMAL_1 } }]),
     ...(porSocio
       ? [{ header: doSocio ? `PARTE DE ${doSocio.apelido}` : "PARTE DO SÓCIO", key: "parte", width: 16, style: { numFmt: DECIMAL_1 } }]
       : colunasSocio.map((s) => ({ header: doSocio ? `PARTE DE ${s.apelido}` : s.apelido, key: `s_${s.id}`, width: Math.max(12, s.apelido.length + 4), style: { numFmt: DECIMAL_1 } }))),
@@ -123,7 +128,8 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
     { header: "SITUAÇÃO", key: "situacao", width: 18 },
     ...(paraPdf ? [] : [{ header: "OBSERVAÇÃO", key: "obs", width: 40 }]),
   ];
-  const antesDasHoras = colunas.findIndex((c) => c.key === "horas");
+  // Onde começam os números: as horas do voo, ou a parte do sócio quando agrupado por sócio.
+  const antesDasHoras = colunas.findIndex((c) => c.key === "horas" || c.key === "parte");
   ws.columns = colunas;
   formatarCabecalho(ws, colunas.length);
 
@@ -161,14 +167,20 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
     pintar(ws.addRow([titulo]), colunas.length, COR_GRUPO);
   }
   function subtotal(rotulo: string, lista: VooLinha[], de?: Socio) {
-    const valores = de ? [somaHoras(lista), somaParte(lista, de)] : [somaHoras(lista), ...colunasSocio.map((s) => somaParte(lista, s))];
+    const valores = de ? [somaParte(lista, de)] : [somaHoras(lista), ...colunasSocio.map((s) => somaParte(lista, s))];
     pintar(ws.addRow([rotulo, ...vazias(), ...valores]), colunas.length, COR_SUBTOTAL);
+  }
+
+  /** Cada grupo de cima numa página: quebra depois da última linha já escrita. */
+  function paginaNova() {
+    if (ws.rowCount > 1) ws.lastRow?.addPageBreak();
   }
 
   const ordem = [...voos].reverse(); // do mais antigo ao mais novo
   const mesDe = (v: VooLinha) => v.data.slice(0, 7);
   if (porSocio) {
     for (const s of sociosDosVoos) {
+      paginaNova();
       const dele = ordem.filter((v) => doVoo(v, s));
       if (porMes) {
         for (const [mes, doMes] of agruparPor(dele, mesDe)) {
@@ -185,6 +197,7 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
     }
   } else if (porMes) {
     for (const [mes, doMes] of agruparPor(ordem, mesDe)) {
+      paginaNova();
       grupo(nomeDoMes(mes));
       for (const v of doMes) linhaDoVoo(v);
       subtotal(`TOTAL DE ${nomeDoMes(mes)}`, doMes);
@@ -196,8 +209,8 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
   const totalHoras = somaHoras(voos);
   const totalPorSocio = sociosDosVoos.map((s) => somaParte(voos, s));
   const somaPartes = umDecimo(totalPorSocio.reduce((t, h) => t + h, 0));
-  // Agrupado por sócio, o pé traz as horas dos voos (cada voo uma vez) e a soma das partes de todos.
-  adicionarTotal(ws, ["TOTAL", ...vazias(), totalHoras, ...(porSocio ? [somaPartes] : totalPorSocio)]);
+  // Agrupado por sócio, o pé é a soma das partes de todos (= as horas voadas, cada voo uma vez).
+  adicionarTotal(ws, porSocio ? ["TOTAL GERAL — TODOS OS SÓCIOS", ...vazias(), somaPartes] : ["TOTAL", ...vazias(), totalHoras, ...totalPorSocio]);
 
   // ── Aba 2: o resumo por sócio ──────────────────────────────────────────
   const rs = wb.addWorksheet("RESUMO POR SÓCIO");

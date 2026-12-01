@@ -41,6 +41,8 @@ export type TabelaDoPdf = {
    * Sem entrada (ou null), a linha é comum.
    */
   estilos?: (EstiloDaLinha | null)[];
+  /** Índices das linhas que começam numa página nova (cada grupo na sua página). */
+  quebras?: number[];
   /** A última linha, em negrito. Uma célula por coluna (vazia onde não soma). */
   total?: string[];
   /** À esquerda no rodapé de cada página. */
@@ -225,7 +227,8 @@ type Medida = { minima: number; ideal: number; folgada: number };
 function medirColunas(t: TabelaDoPdf, normal: PDFFont, negrito: PDFFont): Medida[] {
   return t.colunas.map((c, i) => {
     const titulo = negrito.widthOfTextAtSize(latino(c.titulo), CORPO);
-    const doTotal = t.total ? negrito.widthOfTextAtSize(latino(t.total[i] ?? ""), CORPO) : 0;
+    // O rótulo do total (1ª célula) se espalha pelas colunas vazias ao lado: não alarga a 1ª coluna.
+    const doTotal = t.total && i > 0 ? negrito.widthOfTextAtSize(latino(t.total[i] ?? ""), CORPO) : 0;
     const textos: number[] = [];
     let palavra = 0;
     for (const linha of t.linhas) {
@@ -361,15 +364,18 @@ export async function tabelaEmPdf(t: TabelaDoPdf): Promise<Uint8Array> {
   novaPagina();
   const chao = margem + ALTURA_DO_RODAPE + 6;
   let zebra = 0;
+  const quebras = new Set(t.quebras ?? []);
   /** A linha que vem depois de um subtotal ou do total não fica para a página seguinte sozinha. */
   const reservar = (n: number) => (estilos[n + 1] === "SUBTOTAL" || (n === t.linhas.length - 1 && t.total) ? ALTURA_DA_LINHA : 0);
   t.linhas.forEach((textos, n) => {
     const estilo = estilos[n] ?? null;
+    const paginaNova = n > 0 && quebras.has(n);
+    if (paginaNova) novaPagina();
     if (estilo === "GRUPO") {
       const alto = ALTURA_DA_LINHA + 3;
       // O título leva junto ao menos uma linha: no pé da página ele passa para a próxima.
       if (y - 6 - alto - ALTURA_DA_LINHA < chao) novaPagina();
-      else if (n > 0) y -= 6;
+      else if (n > 0 && !paginaNova) y -= 6;
       y -= alto;
       pagina.drawRectangle({ x: margem, y, width: util, height: alto, color: FAIXA_DO_GRUPO });
       const titulo = latino(textos.find((s) => s) ?? "");
@@ -408,7 +414,10 @@ export async function tabelaEmPdf(t: TabelaDoPdf): Promise<Uint8Array> {
     if (y - ALTURA_DA_LINHA < chao) novaPagina();
     y -= ALTURA_DA_LINHA;
     pagina.drawLine({ start: { x: margem, y: y + ALTURA_DA_LINHA }, end: { x: margem + util, y: y + ALTURA_DA_LINHA }, thickness: 0.8, color: CARVAO });
-    desenhar(pagina, y, preparar(t.total, negrito, false), negrito);
+    desenhar(pagina, y, preparar(["", ...t.total.slice(1)], negrito, false), negrito);
+    const ate = t.total.findIndex((s, i) => i > 0 && Boolean(s));
+    const espaco = (ate > 0 ? inicios[ate] : margem + util) - margem - 2 * FOLGA;
+    pagina.drawText(caber(latino(t.total[0] ?? ""), negrito, corpo, espaco), { x: margem + FOLGA, y: y + ALTURA_DA_LINHA - 12, size: corpo, font: negrito, color: CARVAO });
   }
 
   paginas.forEach((p, i) => {

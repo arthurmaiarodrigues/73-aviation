@@ -105,7 +105,7 @@ function lerCelula(celula: ExcelJS.Cell): { texto: string; numero: boolean } {
 
 const emNegrito = (linha: ExcelJS.Row) => linha.font?.bold === true || linha.getCell(1).font?.bold === true;
 
-type Secao = { nome: string; colunas: ColunaDoPdf[]; linhas: string[][]; total?: string[]; estilos: (EstiloDaLinha | null)[] };
+type Secao = { nome: string; colunas: ColunaDoPdf[]; linhas: string[][]; total?: string[]; estilos: (EstiloDaLinha | null)[]; quebras: number[] };
 
 function lerAba(ws: ExcelJS.Worksheet, limite: number): Secao | null {
   const nColunas = ws.columnCount;
@@ -147,9 +147,14 @@ function lerAba(ws: ExcelJS.Worksheet, limite: number): Secao | null {
     return l.slice(1).some((c) => c.texto) ? "SUBTOTAL" : "GRUPO";
   });
 
+  // Quebra de página da planilha (row.addPageBreak): a linha SEGUINTE à marcada começa página nova no PDF.
+  const marcadas = (ws as unknown as { rowBreaks?: { id: number }[] }).rowBreaks ?? [];
+  const quebras = marcadas.map((q) => q.id + 1 - primeira).filter((i) => i > 0 && i < corpo.length);
+
   return {
     nome: ws.name,
     estilos,
+    quebras,
     colunas,
     linhas: corpo.map((l) => usadas.map((c) => l[c].texto)),
     total: total ? usadas.map((c) => total[c].texto) : undefined,
@@ -173,6 +178,7 @@ export async function planilhaEmPdf(wb: ExcelJS.Workbook, titulo: string, rodape
         linhas: s.linhas,
         total: s.total,
         estilos: s.estilos,
+        quebras: s.quebras,
         rodape,
         larguras: "conteudo",
         folha: "auto",
