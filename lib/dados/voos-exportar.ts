@@ -183,12 +183,14 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
       paginaNova();
       const dele = ordem.filter((v) => doVoo(v, s));
       if (porMes) {
+        // Uma faixa só (o sócio) e, no fim de cada mês, a linha com o total do mês. Faixa + subtotal
+        // para cada mês ficava "embolado" (Arthur, 01/12): meses de um voo só viravam três linhas.
+        grupo(s.apelido);
         for (const [mes, doMes] of agruparPor(dele, mesDe)) {
-          grupo(`${s.apelido} — ${nomeDoMes(mes)}`);
           for (const v of doMes) linhaDoVoo(v, s);
-          subtotal(`TOTAL DE ${s.apelido} EM ${nomeDoMes(mes)}`, doMes, s);
+          subtotal(`${nomeDoMes(mes)} — ${doMes.length} VOO${doMes.length === 1 ? "" : "S"}`, doMes, s);
         }
-        subtotal(`TOTAL DE ${s.apelido}`, dele, s);
+        subtotal(`TOTAL DE ${s.apelido} NO PERÍODO`, dele, s);
       } else {
         grupo(s.apelido);
         for (const v of dele) linhaDoVoo(v, s);
