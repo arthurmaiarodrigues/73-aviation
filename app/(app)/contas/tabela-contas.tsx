@@ -243,13 +243,17 @@ function Pagamento({
         variant="fantasma"
         size="pequeno"
         disabled={pendente}
-        onClick={() =>
+        title="Tirar a marca de paga"
+        onClick={() => {
+          // Sem confirmação um toque sem querer apagava o pagamento e o link do comprovante (01/12/2026).
+          const aviso = `Tirar a marca de paga de "${conta.descricao}"?\n\nA conta volta a aparecer como em aberto${conta.comprovante_path ? " e o comprovante do pagamento deixa de aparecer nela" : ""}.`;
+          if (!window.confirm(aviso)) return;
           iniciar(async () => {
             const r = await marcarPaga(conta.id, null);
             aoResponder({ ok: r.ok, texto: r.mensagem });
             router.refresh();
-          })
-        }
+          });
+        }}
       >
         {pendente ? <Loader2 className="animate-spin" /> : <Undo2 className="size-4" />} desfazer
       </Button>
