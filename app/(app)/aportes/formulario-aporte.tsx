@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Alerta } from "@/components/ui/alerta";
-import { enviarArquivo } from "@/lib/upload-cliente";
+import { acompanhar, enviarArquivo } from "@/lib/upload-cliente";
 import { apagarAporte, salvarAporte, type Resultado } from "./acoes";
 
 const INICIAL: Resultado = { ok: true, mensagem: "" };
@@ -59,7 +59,7 @@ export function FormularioAporte({ socios, hoje, socioLogadoId }: { socios: { id
     try {
       const form = new FormData();
       form.append("arquivo", arquivo);
-      const resp = await fetch("/api/aporte", { method: "POST", body: form });
+      const resp = await acompanhar(fetch("/api/aporte", { method: "POST", body: form }));
       const lido = (await resp.json()) as { erro?: string; legivel: boolean; pagador: string | null; data: string | null; valor: number | null; descricao: string | null; confianca: number; observacao: string };
       if (!resp.ok) throw new Error(lido.erro ?? "Falha na leitura.");
       if (lido.data) setData(lido.data);

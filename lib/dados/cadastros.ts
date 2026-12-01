@@ -42,9 +42,12 @@ export async function listarSocios(opcoes: { somenteAtivos?: boolean } = {}): Pr
   return (data ?? []).map((s) => ({ ...s, cota: Number(s.cota) })) as Socio[];
 }
 
-export async function listarPilotos(): Promise<{ id: string; nome: string; socio_id: string | null }[]> {
+/** Pilotos ativos; `comInativos` traz também os que saíram (a edição de um voo antigo precisa do piloto dele). */
+export async function listarPilotos(opcoes: { comInativos?: boolean } = {}): Promise<{ id: string; nome: string; socio_id: string | null }[]> {
   const supabase = await criarClienteServidor();
-  const { data, error } = await supabase.from("pilotos").select("id, nome, socio_id").eq("ativo", true).order("nome");
+  let consulta = supabase.from("pilotos").select("id, nome, socio_id");
+  if (!opcoes.comInativos) consulta = consulta.eq("ativo", true);
+  const { data, error } = await consulta.order("nome");
   if (error) throw new Error(`Pilotos: ${error.message}`);
   return data ?? [];
 }

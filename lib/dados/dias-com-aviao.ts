@@ -91,7 +91,8 @@ export function estadiasDoAviao(voos: VooLinha[], base: string | null): Estadia[
     e.voos.push({ id: v.id, data: v.data, donos: quem });
     for (const l of [v.origem, ...v.escalas, v.destino]) if (l && !naBase(l, v.data) && !e.lugares.includes(l)) e.lugares.push(l);
     e.ate = v.data_volta ?? v.data;
-    if (naBase(v.destino, e.ate)) fechar(e.ate, "BASE");
+    // Voo sem destino (ainda no ar, lançado só a decolagem) não traz o avião de volta.
+    if (v.destino && naBase(v.destino, e.ate)) fechar(e.ate, "BASE");
   }
   if (atual) fechar((atual as Estadia).ate, "FORA");
   return lista;
@@ -122,7 +123,8 @@ export function diasPorVoo(estadias: Estadia[], de?: string, ate?: string): Map<
     for (const s of e.socios) {
       const meus = e.voos.filter((v) => v.donos.includes(s));
       const dentro = meus.filter((v) => (!de || v.data >= de) && (!ate || v.data <= ate));
-      const candidatos = dentro.length ? dentro : meus;
+      // Sem voo dele dentro do período, os dias não têm linha onde entrar na lista (antes caíam num voo de fora).
+      const candidatos = de || ate ? dentro : meus;
       if (!candidatos.length) continue;
       const ja = vistos.get(s) ?? new Set<string>();
       vistos.set(s, ja);

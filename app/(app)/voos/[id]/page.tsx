@@ -45,7 +45,7 @@ export default async function PaginaVoo({
     urlDaFoto(voo.foto_horimetro_final),
     aerodromosRecentes(aeronave.id),
     listarSocios(),
-    listarPilotos(),
+    listarPilotos({ comInativos: true }),
   ]);
 
   return (
@@ -156,6 +156,7 @@ export default async function PaginaVoo({
               horimetroAnterior={horimetroAnterior}
               aerodromos={aerodromos}
               leituraAutomatica={temChave()}
+              pedirDecolagem={voo.pernas_decolagem.length <= voo.pernas_pouso.length && !(voo.pernas_decolagem.length === 0 && voo.hora_decolagem)}
             />
           </CardContent>
         </Card>
@@ -179,6 +180,7 @@ export default async function PaginaVoo({
               observacao={voo.observacao}
               leituraAutomatica={temChave()}
               horaDecolagem={voo.hora_decolagem}
+              decolagemDe={(voo.pernas_decolagem.length > 0 || voo.pernas_pouso.length > 0) && voo.pernas_decolagem.length <= voo.pernas_pouso.length ? (pontos[pontos.length - 2] ?? null) : null}
             />
           </CardContent>
         </Card>

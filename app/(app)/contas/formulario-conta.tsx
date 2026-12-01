@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Select, Textarea } from "@/components/ui/select";
 import { Alerta } from "@/components/ui/alerta";
 import { Badge } from "@/components/ui/badge";
-import { enviarArquivo } from "@/lib/upload-cliente";
+import { acompanhar, enviarArquivo } from "@/lib/upload-cliente";
 import { lerLinhaDigitavel } from "@/lib/boleto/linha";
 import { cn } from "@/lib/utils";
 import { salvarConta, type Resultado } from "./acoes";
@@ -106,7 +106,7 @@ export function FormularioConta({
     try {
       const form = new FormData();
       form.append("arquivo", arquivo);
-      const resp = await fetch("/api/boleto", { method: "POST", body: form });
+      const resp = await acompanhar(fetch("/api/boleto", { method: "POST", body: form }));
       const lido = (await resp.json()) as {
         erro?: string;
         legivel: boolean;
@@ -160,7 +160,7 @@ export function FormularioConta({
       const form = new FormData();
       if (arquivoAtual) form.append("arquivo", arquivoAtual);
       else if (boletoGuardado) form.append("caminho", boletoGuardado);
-      const resp = await fetch("/api/boleto/linha", { method: "POST", body: form });
+      const resp = await acompanhar(fetch("/api/boleto/linha", { method: "POST", body: form }));
       const r = (await resp.json()) as { erro?: string; linha: string | null; fonte: FonteLinha | null };
       if (!resp.ok) throw new Error(r.erro ?? "falha");
       if (r.linha && r.fonte) {

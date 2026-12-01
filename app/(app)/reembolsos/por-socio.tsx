@@ -126,12 +126,17 @@ export function DevidoPorSocio({
                   </ZonaArquivo>
                 )}
                 {l.devido > 0 && (podeMarcar || meu) && (
-                  <Button type="button" variant="secundario" size="pequeno" disabled={pendente} onClick={() => acao(l.socio_id, false)}>
+                  <Button type="button" variant="secundario" size="pequeno" disabled={pendente} onClick={() => {
+                    // Um toque marcava tudo o que o sócio deve (o UBER de R$ 2.726 foi marcado assim, 10/2026).
+                    if (window.confirm(meu ? `Confirma que você pagou ${reais(l.devido)} ao piloto?` : `Marcar ${reais(l.devido)} de ${l.apelido} como pago ao piloto?`)) acao(l.socio_id, false);
+                  }}>
                     {pendente ? <Loader2 className="animate-spin" /> : <Check />} {meu ? "Paguei" : "Pagou"}
                   </Button>
                 )}
                 {l.pago > 0 && podeMarcar && (
-                  <Button type="button" variant="fantasma" size="pequeno" disabled={pendente} onClick={() => acao(l.socio_id, true)}>
+                  <Button type="button" variant="fantasma" size="pequeno" disabled={pendente} onClick={() => {
+                    if (window.confirm(`Desfazer o pagamento de ${l.apelido} (${reais(l.pago)})? Os comprovantes anexados deixam de aparecer.`)) acao(l.socio_id, true);
+                  }}>
                     <Undo2 /> desfazer
                   </Button>
                 )}

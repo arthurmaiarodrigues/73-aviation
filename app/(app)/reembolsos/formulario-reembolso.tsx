@@ -4,6 +4,7 @@ import { ColarArquivo } from "@/components/anexar-arquivo";
 
 import { useActionState, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
+import { useEnvioSemLimpar } from "@/lib/use-envio";
 import { Loader2, Paperclip, Receipt } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -16,8 +17,8 @@ import { salvarReembolso, type Resultado } from "./acoes";
 
 const INICIAL: Resultado = { ok: true, mensagem: "" };
 
-function Botao() {
-  const { pending } = useFormStatus();
+function Botao({ pendente }: { pendente?: boolean }) {
+  const pending = useFormStatus().pending || Boolean(pendente);
   return (
     <Button type="submit" size="campo" disabled={pending}>
       {pending ? <Loader2 className="animate-spin" /> : <Receipt />}
@@ -42,7 +43,7 @@ export function FormularioReembolso({
   /** Voos divididos entre sócios: o gasto vai para quem estava no voo, na divisão dele. */
   voosDivididos?: { id: string; rotulo: string }[];
 }) {
-  const [estado, acao] = useActionState(salvarReembolso, INICIAL);
+  const [estado, aoEnviar, pendente] = useEnvioSemLimpar(salvarReembolso, INICIAL);
   const [comprovante, setComprovante] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -70,7 +71,7 @@ export function FormularioReembolso({
   const taxas = categorias.find((c) => /POUSO/.test(c.nome))?.id ?? categorias[0]?.id;
 
   return (
-    <form key={chave} action={acao} className="space-y-5">
+    <form key={chave} onSubmit={aoEnviar} className="space-y-5">
       <input type="hidden" name="comprovante_path" value={comprovante ?? ""} />
       {estado.mensagem && <Alerta tom={estado.ok ? "ok" : "erro"}>{estado.mensagem}</Alerta>}
       {estado.duplicado && (
@@ -169,7 +170,7 @@ export function FormularioReembolso({
           <Textarea id="observacao" name="observacao" placeholder="Opcional" />
         </div>
       </div>
-      <Botao />
+      <Botao pendente={pendente} />
     </form>
   );
 }

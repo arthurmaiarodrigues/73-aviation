@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
+import { useEnvioSemLimpar } from "@/lib/use-envio";
 import { CalendarPlus, Loader2, Lock } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -14,8 +15,8 @@ import { bloquear, editarReserva, marcarIndisponivel, reservar, type Resultado }
 
 const INICIAL: Resultado = { ok: true, mensagem: "" };
 
-function Botao({ rotulo, icone }: { rotulo: string; icone: React.ReactNode }) {
-  const { pending } = useFormStatus();
+function Botao({ rotulo, icone, pendente }: { rotulo: string; icone: React.ReactNode; pendente?: boolean }) {
+  const pending = useFormStatus().pending || Boolean(pendente);
   return (
     <Button type="submit" disabled={pending}>
       {pending ? <Loader2 className="animate-spin" /> : icone}
@@ -28,9 +29,9 @@ type SocioOpcao = { id: string; apelido: string };
 
 /** Reserva nova. O admin escolhe em nome de quem (padrão: ele mesmo). */
 export function FormularioReserva({ hoje, aerodromos, socios, meuSocioId }: { hoje: string; aerodromos: string[]; socios?: SocioOpcao[]; meuSocioId?: string | null }) {
-  const [estado, acao] = useActionState(reservar, INICIAL);
+  const [estado, aoEnviar, pendente] = useEnvioSemLimpar(reservar, INICIAL);
   return (
-    <form action={acao} className="space-y-3">
+    <form onSubmit={aoEnviar} className="space-y-3">
       {estado.mensagem && <Alerta tom={estado.ok ? "ok" : "erro"}>{estado.mensagem}</Alerta>}
       {socios && (
         <div className="space-y-1 sm:max-w-xs">
@@ -67,7 +68,7 @@ export function FormularioReserva({ hoje, aerodromos, socios, meuSocioId }: { ho
           <Input id="r-motivo" name="motivo" placeholder="opcional" className="uppercase" maxLength={80} />
         </div>
       </div>
-      <Botao rotulo="Reservar" icone={<CalendarPlus />} />
+      <Botao pendente={pendente} rotulo="Reservar" icone={<CalendarPlus />} />
     </form>
   );
 }
@@ -82,9 +83,9 @@ export function FormularioEditarReserva({
   aerodromos: string[];
   socios?: SocioOpcao[];
 }) {
-  const [estado, acao] = useActionState(editarReserva, INICIAL);
+  const [estado, aoEnviar, pendente] = useEnvioSemLimpar(editarReserva, INICIAL);
   return (
-    <form action={acao} className="mt-2 space-y-3 rounded border border-marinho-100 p-3 dark:border-marinho-300">
+    <form onSubmit={aoEnviar} className="mt-2 space-y-3 rounded border border-marinho-100 p-3 dark:border-marinho-300">
       <input type="hidden" name="id" value={reserva.id} />
       {estado.mensagem && <Alerta tom={estado.ok ? "ok" : "erro"}>{estado.mensagem}</Alerta>}
       <div className="grid gap-3 sm:grid-cols-4">
@@ -114,15 +115,15 @@ export function FormularioEditarReserva({
           <Input name="motivo" defaultValue={reserva.motivo ?? ""} className="uppercase" maxLength={80} />
         </div>
       </div>
-      <Botao rotulo="Salvar alteração" icone={<CalendarPlus />} />
+      <Botao pendente={pendente} rotulo="Salvar alteração" icone={<CalendarPlus />} />
     </form>
   );
 }
 
 export function FormularioBloqueio({ hoje }: { hoje: string }) {
-  const [estado, acao] = useActionState(bloquear, INICIAL);
+  const [estado, aoEnviar, pendente] = useEnvioSemLimpar(bloquear, INICIAL);
   return (
-    <form action={acao} className="space-y-3">
+    <form onSubmit={aoEnviar} className="space-y-3">
       {estado.mensagem && <Alerta tom={estado.ok ? "ok" : "erro"}>{estado.mensagem}</Alerta>}
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="space-y-1">
@@ -155,7 +156,7 @@ export function FormularioBloqueio({ hoje }: { hoje: string }) {
           <Input id="b-motivo" name="motivo" placeholder="REVISÃO 100 H NA OFICINA" className="uppercase" required />
         </div>
       </div>
-      <Botao rotulo="Bloquear avião" icone={<Lock />} />
+      <Botao pendente={pendente} rotulo="Bloquear avião" icone={<Lock />} />
     </form>
   );
 }
@@ -165,9 +166,9 @@ export function FormularioBloqueio({ hoje }: { hoje: string }) {
  * agenda pinta os dias e ninguém reserva nesse intervalo.
  */
 export function FormularioIndisponivel({ hoje }: { hoje: string }) {
-  const [estado, acao] = useActionState(marcarIndisponivel, INICIAL);
+  const [estado, aoEnviar, pendente] = useEnvioSemLimpar(marcarIndisponivel, INICIAL);
   return (
-    <form action={acao} className="space-y-3">
+    <form onSubmit={aoEnviar} className="space-y-3">
       {estado.mensagem && <Alerta tom={estado.ok ? "ok" : "erro"}>{estado.mensagem}</Alerta>}
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="space-y-1">
@@ -202,7 +203,7 @@ export function FormularioIndisponivel({ hoje }: { hoje: string }) {
           <Input id="i-detalhe" name="motivo" placeholder="VIAGEM DE FAMÍLIA" className="uppercase" />
         </div>
       </div>
-      <Botao rotulo="Marcar indisponível" icone={<Lock />} />
+      <Botao pendente={pendente} rotulo="Marcar indisponível" icone={<Lock />} />
     </form>
   );
 }

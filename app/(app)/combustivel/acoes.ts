@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { usuarioDaSessao } from "@/lib/perfil";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { aeronaveAtiva } from "@/lib/dados/cadastros";
+import { saldoLitrosTanque } from "@/lib/dados/tanque";
 import { caixaAlta, hoje, lerNumero } from "@/lib/formato";
 import { podeLancar, veValores } from "@/lib/tipos";
 
@@ -58,7 +59,9 @@ export async function salvarMovimentoTanque(_anterior: Resultado, form: FormData
   } else {
     // Medição: a pessoa informa o que a régua marcou; o ajuste é a diferença.
     const medido = lerNumero(form.get("litros_medidos"));
-    const saldoAtual = lerNumero(form.get("saldo_atual"));
+    // O saldo é lido agora, no banco — o que veio da tela pode estar velho
+    // (uma retirada lançada entre abrir a tela e salvar deixava o ajuste errado).
+    const saldoAtual = await saldoLitrosTanque(aeronave.id);
     if (medido === null || medido < 0) return { ok: false, mensagem: "Informe os litros medidos no tanque." };
     litros = Math.round((medido - (saldoAtual ?? 0)) * 10) / 10;
     if (litros === 0) return { ok: false, mensagem: "A medição bate com o saldo — nada a ajustar." };

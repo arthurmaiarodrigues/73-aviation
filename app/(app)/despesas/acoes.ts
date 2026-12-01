@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { usuarioDaSessao } from "@/lib/perfil";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { aeronaveAtiva } from "@/lib/dados/cadastros";
-import { hoje, lerNumero } from "@/lib/formato";
+import { hoje, lerNumero, reais } from "@/lib/formato";
 import { CRITERIOS, veValores, type CriterioRateio } from "@/lib/tipos";
 
 export type Resultado = { ok: boolean; mensagem: string };
@@ -175,9 +175,35 @@ export async function salvarDespesa(_anterior: Resultado, form: FormData): Promi
 
   const lido = lerCampos(form);
   if (!lido.ok) return lido;
+  // "Mais de um pagou": a soma confere ANTES de gravar. Antes a despesa entrava,
+  // o banco recusava a lista e ela ficava como saída do caixa — e quem lançava
+  // de novo deixava a despesa em dobro.
+  if (form.get("pagador") === "VARIOS") {
+    const partes = pagadoresDoForm(form);
+    if (partes.length === 0) return { ok: false, mensagem: "Informe quem pagou e quanto." };
+    const soma = Math.round(partes.reduce((t, p) => t + p.valor, 0) * 100) / 100;
+    if (Math.abs(soma - lido.campos.valor) >= 0.01) {
+      return { ok: false, mensagem: `Quem pagou soma ${reais(soma)}, mas a despesa é de ${reais(lido.campos.valor)}. Acerte os valores.` };
+    }
+  }
   const aeronave = await aeronaveAtiva();
 
   const supabase = await criarClienteServidor();
+
+  // Toque duplo: a mesma despesa (data, valor, descrição), do mesmo autor, nos últimos 5 minutos.
+  const { data: repetida } = await supabase
+    .from("despesas")
+    .select("id")
+    .eq("autor_id", user.id)
+    .eq("data", lido.campos.data)
+    .eq("valor", lido.campos.valor)
+    .eq("descricao", lido.campos.descricao.toUpperCase().replace(/\s+/g, " "))
+    .is("deleted_at", null)
+    .gte("created_at", new Date(Date.now() - 5 * 60 * 1000).toISOString())
+    .limit(1)
+    .maybeSingle();
+  if (repetida) redirect(`/despesas/${repetida.id}?repetida=1`);
+
   const { data: criada, error } = await supabase
     .from("despesas")
     .insert({ ...lido.campos, aeronave_id: aeronave.id, autor_id: user.id, status: "APROVADA" })
@@ -185,16 +211,22 @@ export async function salvarDespesa(_anterior: Resultado, form: FormData): Promi
     .single();
   if (error) return { ok: false, mensagem: traduzir(error.message) };
 
+  // Se a segunda parte falha, a despesa não fica pela metade (vai para a lixeira).
+  const desfazer = async (mensagem: string): Promise<Resultado> => {
+    await supabase.from("despesas").update({ deleted_at: new Date().toISOString(), deleted_by: user.id }).eq("id", criada.id);
+    return { ok: false, mensagem: `${mensagem} Nada foi gravado — corrija e lance de novo.` };
+  };
+
   if (lido.campos.criterio === "MANUAL") {
     try {
       await gravarManuais(criada.id, lido.manuais);
     } catch (e) {
-      return { ok: false, mensagem: e instanceof Error ? e.message : "Falha no rateio manual." };
+      return desfazer(e instanceof Error ? e.message : "Falha no rateio manual.");
     }
   }
 
   const erroPagadores = await gravarPagadores(criada.id, form);
-  if (erroPagadores) return { ok: false, mensagem: erroPagadores };
+  if (erroPagadores) return desfazer(erroPagadores);
 
   revalidatePath("/despesas");
   revalidatePath("/extratos");

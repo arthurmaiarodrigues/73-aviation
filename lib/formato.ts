@@ -119,12 +119,23 @@ export function horasHm(valor: number | null | undefined): string {
   return `${Math.floor(total / 60)}h${String(total % 60).padStart(2, "0")}`;
 }
 
-/** "1.131,7" ou "1131.7" → 1131.7. Aceita vírgula e ponto. */
+/**
+ * Número digitado → número. A MESMA leitura na tela e no servidor (antes a
+ * tela tirava todos os pontos e o servidor os tratava como vírgula: "29.280"
+ * aparecia R$ 29.280 e gravava R$ 29,28).
+ *   · com vírgula, a vírgula é o decimal e os pontos são milhar: "1.131,7" → 1131,7;
+ *   · só pontos em grupos de três ("1.500", "29.280", "1.234.567") → milhar;
+ *   · um ponto com 1, 2 ou 4+ casas ("1131.7", "45.90") → decimal (teclado em inglês).
+ */
 export function lerNumero(texto: FormDataEntryValue | string | null | undefined): number | null {
   if (texto === null || texto === undefined) return null;
-  const t = String(texto).trim();
+  const t = String(texto).trim().replace(/\s/g, "").replace(/^R\$/i, "");
   if (!t) return null;
-  const normalizado = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t;
+  const normalizado = t.includes(",")
+    ? t.replace(/\./g, "").replace(",", ".")
+    : /^-?\d{1,3}(\.\d{3})+$/.test(t)
+      ? t.replace(/\./g, "")
+      : t;
   const n = Number(normalizado);
   return Number.isFinite(n) ? n : null;
 }

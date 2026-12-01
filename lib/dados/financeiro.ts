@@ -1,6 +1,7 @@
 import "server-only";
 
 import { criarClienteServidor } from "@/lib/supabase/server";
+import { emPaginas } from "@/lib/dados/paginar";
 import { semAcento } from "@/lib/formato";
 import type { CriterioRateio, StatusDespesa } from "@/lib/tipos";
 
@@ -145,7 +146,8 @@ export async function listarDespesas(aeronaveId: string, filtro: FiltroDespesas 
   if (filtro.criterio) q = q.eq("criterio", filtro.criterio);
   if (filtro.status) q = q.eq("status", filtro.status);
   if (filtro.socio === "CAIXA") q = q.is("pagador_socio_id", null);
-  else if (filtro.socio) q = q.or(`pagador_socio_id.eq.${filtro.socio},socio_direto_id.eq.${filtro.socio}`);
+  // Só id de verdade entra no "or" (o texto vai cru para o filtro do banco).
+  else if (filtro.socio && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(filtro.socio)) q = q.or(`pagador_socio_id.eq.${filtro.socio},socio_direto_id.eq.${filtro.socio}`);
 
   // Busca livre: texto na despesa ou no nome do fornecedor, ignorando acento
   // (as colunas `busca` do banco já guardam tudo em caixa alta e sem acento).
@@ -161,9 +163,13 @@ export async function listarDespesas(aeronaveId: string, filtro: FiltroDespesas 
     }
   }
 
-  const { data, error } = await q;
-  if (error) throw new Error(`Despesas: ${error.message}`);
-  return ((data ?? []) as unknown as Bruta[]).map(mapear);
+  // Acima de mil (exportação), de mil em mil: o Supabase corta em 1.000 sem avisar.
+  const data = limite > 1000 ? await emPaginas<unknown>(q.order("id"), limite, "Despesas") : await (async () => {
+    const r = await q;
+    if (r.error) throw new Error(`Despesas: ${r.error.message}`);
+    return r.data ?? [];
+  })();
+  return (data as unknown as Bruta[]).map(mapear);
 }
 
 export async function buscarDespesa(id: string): Promise<DespesaLinha | null> {
@@ -252,13 +258,18 @@ export type LinhaExtrato = {
 
 export async function extratoDoSocio(socioId: string): Promise<LinhaExtrato[]> {
   const supabase = await criarClienteServidor();
-  const { data, error } = await supabase
-    .from("v_extrato_socio")
-    .select("socio_id, data, tipo, descricao, credito, debito, origem_id, origem")
-    .eq("socio_id", socioId)
-    .order("data", { ascending: false });
-  if (error) throw new Error(`Extrato: ${error.message}`);
-  return (data ?? []).map((l) => ({ ...l, credito: Number(l.credito), debito: Number(l.debito) }));
+  const data = await emPaginas<{ socio_id: string; data: string; tipo: string; descricao: string; credito: number; debito: number; origem_id: string | null; origem: string }>(
+    supabase
+      .from("v_extrato_socio")
+      .select("socio_id, data, tipo, descricao, credito, debito, origem_id, origem")
+      .eq("socio_id", socioId)
+      .order("data", { ascending: false })
+      .order("origem_id")
+      .order("tipo"),
+    100_000,
+    "Extrato",
+  );
+  return data.map((l) => ({ ...l, credito: Number(l.credito), debito: Number(l.debito) }));
 }
 
 export type SaldoSocio = { socio_id: string; apelido: string; nome: string; cor: string; creditos: number; debitos: number; saldo: number };
@@ -301,8 +312,11 @@ export async function combustivelPorSocio(mes?: string): Promise<CombustivelSoci
 
 export async function saldoDoCaixa(): Promise<{ entradas: number; saidas: number; saldo: number }> {
   const supabase = await criarClienteServidor();
-  const { data, error } = await supabase.from("v_caixa").select("entrada, saida");
-  if (error) throw new Error(`Caixa: ${error.message}`);
+  const data = await emPaginas<{ entrada: number; saida: number }>(
+    supabase.from("v_caixa").select("entrada, saida").order("data").order("origem_id").order("descricao"),
+    1_000_000,
+    "Caixa",
+  );
   const entradas = (data ?? []).reduce((s, l) => s + Number(l.entrada), 0);
   const saidas = (data ?? []).reduce((s, l) => s + Number(l.saida), 0);
   return { entradas, saidas, saldo: entradas - saidas };

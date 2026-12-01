@@ -35,8 +35,6 @@ export async function salvarAeronave(_a: Resultado, form: FormData): Promise<Res
   const id = texto(form, "id");
   if (!id || !UUID.test(id)) return { ok: false, mensagem: "Aeronave inválida." };
 
-  const fundo = lerNumero(form.get("fundo_reserva_por_hora"));
-  if (fundo === null || fundo < 0) return { ok: false, mensagem: "Informe o fundo de reserva por hora." };
 
   const supabase = await criarClienteServidor();
   const { error } = await supabase
@@ -48,16 +46,13 @@ export async function salvarAeronave(_a: Resultado, form: FormData): Promise<Res
       capacidade_combustivel_l: lerNumero(form.get("capacidade_combustivel_l")),
       consumo_medio_lh: lerNumero(form.get("consumo_medio_lh")),
       tbo_motor_horas: lerNumero(form.get("tbo_motor_horas")),
-      fundo_reserva_por_hora: fundo,
     })
     .eq("id", id);
   if (error) return { ok: false, mensagem: error.message };
 
-  // Histórico do valor por hora: vale deste mês em diante; meses fechados não mudam.
-  const { error: e2 } = await supabase
-    .from("fundo_reserva_valores")
-    .upsert({ aeronave_id: id, valor_por_hora: fundo, vigente_desde: `${hoje().slice(0, 7)}-01` }, { onConflict: "aeronave_id,vigente_desde" });
-  if (e2) return { ok: false, mensagem: e2.message };
+  // O fundo de reserva por hora é só em /fundo (com o mês a partir do qual
+  // vale). Antes, todo "salvar aeronave" gravava o valor do formulário como
+  // vigente no mês corrente, mesmo sem ninguém mexer nele.
 
   revalidatePath("/cadastros");
   revalidatePath("/inicio");

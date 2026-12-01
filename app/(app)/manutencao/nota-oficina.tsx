@@ -12,8 +12,8 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Alerta } from "@/components/ui/alerta";
 import { Badge } from "@/components/ui/badge";
-import { enviarArquivo } from "@/lib/upload-cliente";
-import { reais } from "@/lib/formato";
+import { acompanhar, enviarArquivo } from "@/lib/upload-cliente";
+import { lerNumero, reais } from "@/lib/formato";
 import { ROTULO_TIPO_CUSTO, sugerirItemDoPlano, sugerirTipoCusto, type TipoCusto } from "@/lib/manutencao-constantes";
 import type { ItemPlano } from "@/lib/dados/manutencao";
 import { lancarItensDaNota, type Resultado } from "./acoes";
@@ -22,10 +22,7 @@ const INICIAL: Resultado = { ok: true, mensagem: "" };
 
 type Linha = { descricao: string; valor: string; tipo: TipoCusto; plano: string };
 
-const numero = (t: string) => {
-  const n = Number(t.replace(/\./g, "").replace(",", "."));
-  return Number.isFinite(n) ? n : 0;
-};
+const numero = (t: string) => lerNumero(t) ?? 0;
 
 function Botao({ rotulo, impedido }: { rotulo: string; impedido?: boolean }) {
   const { pending } = useFormStatus();
@@ -77,7 +74,7 @@ export function LeitorNotaOficina({ manutencaoId, plano }: { manutencaoId: strin
     try {
       const form = new FormData();
       form.append("arquivo", arquivo);
-      const resp = await fetch("/api/comprovante", { method: "POST", body: form });
+      const resp = await acompanhar(fetch("/api/comprovante", { method: "POST", body: form }));
       const lido = (await resp.json()) as {
         erro?: string;
         fornecedor: string | null;

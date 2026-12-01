@@ -39,6 +39,7 @@ export function FormularioPerna({
   horimetroAnterior,
   aerodromos,
   leituraAutomatica,
+  pedirDecolagem,
 }: {
   id: string;
   numero: number;
@@ -49,6 +50,8 @@ export function FormularioPerna({
   horimetroAnterior: number | null;
   aerodromos: string[];
   leituraAutomatica: boolean;
+  /** A hora da decolagem deste trecho ainda não foi anotada. */
+  pedirDecolagem: boolean;
 }) {
   const [estado, acao] = useActionState(registrarPerna, INICIAL);
   const [foto, setFoto] = useState<EstadoFoto>({ caminho: null, leitura: null, valor: "" });
@@ -73,7 +76,21 @@ export function FormularioPerna({
         aoMudar={setFoto}
         leituraAutomatica={leituraAutomatica}
       />
-      <p className="-mt-3 text-xs text-marinho-300">Sem a foto, as horas deste trecho ficam somadas no voo; o total fecha no pouso final.</p>
+      <p className="-mt-3 text-xs text-marinho-300">Sem a foto, o horímetro deste trecho fica somado no voo; o total fecha no pouso final.</p>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        {pedirDecolagem && (
+          <div className="space-y-1.5">
+            <Label htmlFor="hora_decolagem_perna">Hora da decolagem de {de}</Label>
+            <Input id="hora_decolagem_perna" name="hora_decolagem_perna" type="time" required className="h-12 text-lg tabular" />
+          </div>
+        )}
+        <div className="space-y-1.5">
+          <Label htmlFor="hora_pouso_perna">Hora do pouso em {onde || para}</Label>
+          <Input id="hora_pouso_perna" name="hora_pouso_perna" type="time" required className="h-12 text-lg tabular" />
+          <p className="text-xs text-marinho-300">O tempo de cada trecho, da decolagem ao pouso, é o que conta para a revisão.</p>
+        </div>
+      </div>
 
       <button type="button" onClick={() => setDetalhes((d) => !d)} className="flex items-center gap-1 text-sm font-semibold text-laranja-700">
         <ChevronDown className={`size-4 transition-transform ${detalhes ? "rotate-180" : ""}`} /> {detalhes ? "menos detalhes" : "pousei em outro lugar / parada extra / combustível"}

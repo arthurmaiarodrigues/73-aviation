@@ -44,9 +44,28 @@ export async function definirValorDoFundo(_a: Resultado, form: FormData): Promis
 export async function apagarValorDoFundo(id: string): Promise<Resultado> {
   const { user, usuario } = await usuarioDaSessao();
   if (!user || usuario?.perfil !== "admin") return { ok: false, mensagem: "Só o administrador." };
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return { ok: false, mensagem: "Valor inválido." };
   const supabase = await criarClienteServidor();
-  const { error } = await supabase.from("fundo_reserva_valores").delete().eq("id", id);
+  const { data: apagado, error } = await supabase.from("fundo_reserva_valores").delete().eq("id", id).select("aeronave_id, vigente_desde").maybeSingle();
   if (error) return { ok: false, mensagem: error.message };
-  for (const p of ["/fundo", "/inicio", "/cadastros"]) revalidatePath(p);
+
+  // Os meses abertos dali em diante voltam ao valor anterior (ou a zero, sem
+  // nenhum) — antes ficavam com o valor apagado até o próximo voo.
+  if (apagado) {
+    const mesAtual = `${hoje().slice(0, 7)}-01`;
+    const { data: vigente } = await supabase
+      .from("fundo_reserva_valores")
+      .select("valor_por_hora")
+      .eq("aeronave_id", apagado.aeronave_id)
+      .lte("vigente_desde", mesAtual)
+      .order("vigente_desde", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    await supabase.from("aeronaves").update({ fundo_reserva_por_hora: Number(vigente?.valor_por_hora ?? 0) }).eq("id", apagado.aeronave_id);
+    for (const m of mesesEntre(String(apagado.vigente_desde), mesAtual)) {
+      await supabase.rpc("provisionar_fundo_reserva", { p_aeronave: apagado.aeronave_id, p_mes: m });
+    }
+  }
+  for (const p of ["/fundo", "/inicio", "/extratos", "/fechamento", "/cadastros"]) revalidatePath(p);
   return { ok: true, mensagem: "Valor removido do histórico." };
 }

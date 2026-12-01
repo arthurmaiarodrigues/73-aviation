@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
+import { useEnvioSemLimpar } from "@/lib/use-envio";
 import { Loader2, PlaneLanding } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -16,8 +17,8 @@ import { registrarPouso, type Resultado } from "../acoes";
 
 const INICIAL: Resultado = { ok: true, mensagem: "" };
 
-function Botao() {
-  const { pending } = useFormStatus();
+function Botao({ pendente }: { pendente?: boolean }) {
+  const pending = useFormStatus().pending || Boolean(pendente);
   return (
     <Button type="submit" size="campo" disabled={pending}>
       {pending ? <Loader2 className="animate-spin" /> : <PlaneLanding />}
@@ -38,6 +39,7 @@ export function FormularioPouso({
   observacao,
   leituraAutomatica,
   horaDecolagem,
+  decolagemDe,
 }: {
   id: string;
   /** horímetro da decolagem desta perna (o inicial do voo ou o do último pouso intermediário) */
@@ -53,13 +55,15 @@ export function FormularioPouso({
   leituraAutomatica: boolean;
   /** Hora da decolagem já registrada; se faltou, o formulário pede aqui. */
   horaDecolagem?: string | null;
+  /** Voo com escala: a decolagem do último trecho ainda não foi anotada (sai de onde). */
+  decolagemDe?: string | null;
 }) {
-  const [estado, acao] = useActionState(registrarPouso, INICIAL);
+  const [estado, aoEnviar, pendente] = useEnvioSemLimpar(registrarPouso, INICIAL);
   const [foto, setFoto] = useState<EstadoFoto>({ caminho: null, leitura: null, valor: "" });
   const [pousos, setPousos] = useState(String(escalas.length + 1));
 
   return (
-    <form action={acao} className="space-y-5">
+    <form onSubmit={aoEnviar} className="space-y-5">
       <input type="hidden" name="id" value={id} />
       {!estado.ok && estado.mensagem && <Alerta tom="erro">{estado.mensagem}</Alerta>}
 
@@ -78,6 +82,12 @@ export function FormularioPouso({
           <div className="space-y-1.5">
             <Label htmlFor="hora_decolagem">Hora da decolagem</Label>
             <Input id="hora_decolagem" name="hora_decolagem" type="time" required className="h-12 text-lg tabular" />
+          </div>
+        )}
+        {horaDecolagem && decolagemDe && (
+          <div className="space-y-1.5">
+            <Label htmlFor="hora_decolagem_perna">Hora da decolagem de {decolagemDe}</Label>
+            <Input id="hora_decolagem_perna" name="hora_decolagem_perna" type="time" required className="h-12 text-lg tabular" />
           </div>
         )}
         <div className="space-y-1.5">
@@ -102,7 +112,7 @@ export function FormularioPouso({
         <Textarea id="observacao" name="observacao" defaultValue={observacao ?? ""} />
       </div>
 
-      <Botao />
+      <Botao pendente={pendente} />
     </form>
   );
 }

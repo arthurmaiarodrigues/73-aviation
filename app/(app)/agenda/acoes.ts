@@ -131,7 +131,9 @@ export async function reservar(_a: Resultado, form: FormData): Promise<Resultado
 /** Avisa os sócios (menos um) — os logins ligados a eles. */
 async function notificarOutrosSocios(excetoSocioId: string | null, aviso: { titulo: string; corpo: string; url: string; tag: string }) {
   const supabase = await criarClienteServidor();
-  const { data } = await supabase.from("socios").select("id, usuario_id").eq("ativo", true).not("usuario_id", "is", null);
+  // "socios" não tem coluna "ativo" (é ativo_desde/ativo_ate): o filtro antigo dava erro e ninguém era avisado.
+  const { data, error } = await supabase.from("socios").select("id, usuario_id").is("ativo_ate", null).not("usuario_id", "is", null);
+  if (error) console.error("Avisar sócios:", error.message);
   const ids = (data ?? []).filter((so) => so.id !== excetoSocioId).map((so) => so.usuario_id as string);
   if (ids.length) await notificar({ usuarios: ids }, aviso);
 }

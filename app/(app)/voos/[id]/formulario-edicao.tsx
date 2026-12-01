@@ -14,6 +14,7 @@ import { FotoHorimetro, type EstadoFoto } from "@/components/foto-horimetro";
 import { ListaEscalas } from "@/components/lista-escalas";
 import { NATUREZAS, ROTULO_NATUREZA, ehUsoComum, type NaturezaVoo } from "@/lib/tipos";
 import type { VooLinha } from "@/lib/dados/voos";
+import { lerNumero } from "@/lib/formato";
 import { apagarVoo, editarVoo, type Resultado } from "../acoes";
 
 const INICIAL: Resultado = { ok: true, mensagem: "" };
@@ -55,7 +56,7 @@ export function FormularioEdicao({
   // e ganhar a foto depois (o caminho que já existe vem junto).
   const [fotoInicial, setFotoInicial] = useState<EstadoFoto>({ caminho: voo.foto_horimetro_inicial, leitura: null, valor: dec(voo.horimetro_inicial) });
   const [fotoFinal, setFotoFinal] = useState<EstadoFoto>({ caminho: voo.foto_horimetro_final, leitura: null, valor: dec(voo.horimetro_final) });
-  const numero = (t: string) => { const n = Number(t.replace(/./g, "").replace(",", ".")); return Number.isFinite(n) && t.trim() ? n : null; };
+  const numero = (t: string) => lerNumero(t);
   const usoComum = ehUsoComum(natureza);
 
   return (

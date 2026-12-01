@@ -8,8 +8,8 @@ import { ZonaArquivo } from "@/components/anexar-arquivo";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { enviarArquivo } from "@/lib/upload-cliente";
-import { horimetro as fmtHorimetro } from "@/lib/formato";
+import { acompanhar, enviarArquivo } from "@/lib/upload-cliente";
+import { horimetro as fmtHorimetro, lerNumero } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
 type Leitura = { leitura: number | null; confianca: number; legivel: boolean; observacao: string };
@@ -80,7 +80,7 @@ export function FotoHorimetro({
       const form = new FormData();
       form.append("foto", arquivo);
       if (esperado !== null) form.append("esperado", String(esperado));
-      const resposta = await fetch("/api/horimetro", { method: "POST", body: form });
+      const resposta = await acompanhar(fetch("/api/horimetro", { method: "POST", body: form }));
       const corpo = (await resposta.json()) as Leitura & { erro?: string };
       if (!resposta.ok) throw new Error(corpo.erro ?? "Falha na leitura.");
       aoMudar({
@@ -96,7 +96,7 @@ export function FotoHorimetro({
   }
 
   const leitura = estado.leitura;
-  const valorNumero = Number(estado.valor.replace(/\./g, "").replace(",", "."));
+  const valorNumero = lerNumero(estado.valor) ?? NaN;
   const diferenca = esperado !== null && Number.isFinite(valorNumero) && estado.valor ? Math.round((valorNumero - esperado) * 10) / 10 : null;
 
   return (

@@ -5,14 +5,14 @@ import { usuarioDaSessao } from "@/lib/perfil";
 import { aeronaveAtiva } from "@/lib/dados/cadastros";
 import { ROTULO_MOVIMENTO, movimentosDoTanque, tanquePorSocio } from "@/lib/dados/tanque";
 import { DATA_BR, DECIMAL_1, MOEDA, adicionarTotal, cabecalhosXlsx, dataExcel, formatarCabecalho, nomeArquivo } from "@/lib/dados/exportacao";
-import { veValores } from "@/lib/tipos";
+import { veDados } from "@/lib/tipos";
 
 export const runtime = "nodejs";
 
 /** Excel do tanque: movimentos com saldo e uso por sócio e mês. */
 export async function GET() {
   const { user, usuario } = await usuarioDaSessao();
-  if (!user || !usuario?.ativo || !veValores(usuario.perfil)) return NextResponse.json({ erro: "Sem acesso." }, { status: 401 });
+  if (!user || !usuario?.ativo || !veDados(usuario.perfil)) return NextResponse.json({ erro: "Sem acesso." }, { status: 401 });
 
   const aeronave = await aeronaveAtiva();
   const [movimentos, porSocio] = await Promise.all([movimentosDoTanque(aeronave.id, 5000), tanquePorSocio(aeronave.id)]);

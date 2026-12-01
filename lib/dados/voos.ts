@@ -1,6 +1,7 @@
 import "server-only";
 
 import { criarClienteServidor } from "@/lib/supabase/server";
+import { emPaginas } from "@/lib/dados/paginar";
 import type { NaturezaVoo } from "@/lib/tipos";
 
 export type VooLinha = {
@@ -36,6 +37,9 @@ export type VooLinha = {
   /** Hora da decolagem e do pouso (HH:MM) — a revisão conta esse tempo. */
   hora_decolagem: string | null;
   hora_pouso: string | null;
+  /** Decolagem e pouso de cada trecho (HH:MM), na ordem em que aconteceram. */
+  pernas_decolagem: (string | null)[];
+  pernas_pouso: (string | null)[];
   combustivel_inicial_l: number | null;
   combustivel_final_l: number | null;
   pousos: number;
@@ -66,7 +70,7 @@ export type FiltroVoos = {
   pendentes?: boolean;
 };
 
-const SELECT = `id, data, data_volta, socio_id, origem, destino, escalas, horas_pernas, combustivel_pernas, horimetro_pernas, pernas_concluidas, horimetro_inicial, horimetro_final, horas, hora_decolagem, hora_pouso,
+const SELECT = `id, data, data_volta, socio_id, origem, destino, escalas, horas_pernas, combustivel_pernas, horimetro_pernas, pernas_concluidas, horimetro_inicial, horimetro_final, horas, hora_decolagem, hora_pouso, pernas_decolagem, pernas_pouso,
   combustivel_inicial_l, combustivel_final_l, pousos, natureza, status, pendente_horimetro, observacao,
   foto_horimetro_inicial, foto_horimetro_final, autor_id,
   socios ( apelido ), pilotos ( nome ), voo_socios ( socio_id, horas )`;
@@ -74,6 +78,7 @@ const SELECT = `id, data, data_volta, socio_id, origem, destino, escalas, horas_
 type LinhaBruta = {
   id: string; data: string; data_volta?: string | null; socio_id: string | null; origem: string | null; destino: string | null; escalas: string[] | null; horas_pernas: (string | number)[] | null; combustivel_pernas: (string | number)[] | null; horimetro_pernas?: (string | number)[] | null; pernas_concluidas?: number | null;
   horimetro_inicial: string | null; horimetro_final: string | null; horas: string; hora_decolagem?: string | null; hora_pouso?: string | null;
+  pernas_decolagem?: (string | null)[] | null; pernas_pouso?: (string | null)[] | null;
   combustivel_inicial_l: string | null; combustivel_final_l: string | null; pousos: number;
   natureza: NaturezaVoo; status: "RASCUNHO" | "CONFIRMADO"; pendente_horimetro: boolean; observacao: string | null;
   foto_horimetro_inicial: string | null; foto_horimetro_final: string | null; autor_id: string | null;
@@ -118,6 +123,8 @@ function mapear(v: LinhaBruta): VooLinha {
     horas: Number(v.horas),
     hora_decolagem: (v.hora_decolagem ?? null)?.slice(0, 5) ?? null,
     hora_pouso: (v.hora_pouso ?? null)?.slice(0, 5) ?? null,
+    pernas_decolagem: (v.pernas_decolagem ?? []).map((h) => (h ? h.slice(0, 5) : null)),
+    pernas_pouso: (v.pernas_pouso ?? []).map((h) => (h ? h.slice(0, 5) : null)),
     combustivel_inicial_l: n(v.combustivel_inicial_l),
     combustivel_final_l: n(v.combustivel_final_l),
     pousos: v.pousos,
@@ -182,12 +189,17 @@ export async function listarVoos(aeronaveId: string, filtro: FiltroVoos = {}, li
   if (filtro.de) q = q.gte("data", filtro.de);
   if (filtro.ate) q = q.lte("data", filtro.ate);
   if (filtro.natureza) q = q.eq("natureza", filtro.natureza);
-  if (filtro.aerodromo) q = q.or(`origem.eq.${filtro.aerodromo},destino.eq.${filtro.aerodromo},escalas.cs.{${filtro.aerodromo}}`);
+  if (filtro.aerodromo && /^[A-Z0-9]{4}$/.test(filtro.aerodromo)) q = q.or(`origem.eq.${filtro.aerodromo},destino.eq.${filtro.aerodromo},escalas.cs.{${filtro.aerodromo}}`);
   if (filtro.pendentes) q = q.or("status.eq.RASCUNHO,pendente_horimetro.eq.true,and(horimetro_final.is.null,horimetro_inicial.not.is.null)");
 
-  const { data, error } = await q;
-  if (error) throw new Error(`Voos: ${error.message}`);
-  let voos = ((data ?? []) as unknown as LinhaBruta[]).map(mapear);
+  // Acima de mil (exportação, dias com o avião), de mil em mil: o Supabase corta em 1.000 sem avisar.
+  const maximo = pelaParte ? Math.max(limite, 5000) : limite;
+  const data = maximo > 1000 ? await emPaginas<unknown>(q.order("id"), maximo, "Voos") : await (async () => {
+    const r = await q;
+    if (r.error) throw new Error(`Voos: ${r.error.message}`);
+    return r.data ?? [];
+  })();
+  let voos = (data as unknown as LinhaBruta[]).map(mapear);
   if (!filtro.comPartes && !pelaParte) return voos;
   const partes = await partesDosVoos(supabase, aeronaveId, filtro.de, filtro.ate);
   for (const v of voos) v.partes = partes.get(v.id) ?? {};

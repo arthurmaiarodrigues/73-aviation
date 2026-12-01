@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { lerNumero } from "@/lib/formato";
 
 /**
  * Voo dividido já no lançamento: marca quem estava no voo. Sem horas, é em
@@ -18,8 +19,8 @@ import { cn } from "@/lib/utils";
 type Linha = { id: string; nome: string; marcado: boolean; horas: string };
 
 const numero = (v: string) => {
-  const n = Number(v.replace(".", "").replace(",", "."));
-  return Number.isFinite(n) && n > 0 ? n : 0;
+  const n = lerNumero(v) ?? 0;
+  return n > 0 ? n : 0;
 };
 const pct = (n: number) => `${(Math.round(n * 1000) / 10).toString().replace(".", ",")}%`;
 

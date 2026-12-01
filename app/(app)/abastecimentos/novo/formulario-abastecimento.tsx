@@ -12,8 +12,8 @@ import { Label } from "@/components/ui/label";
 import { Select, Textarea } from "@/components/ui/select";
 import { Alerta } from "@/components/ui/alerta";
 import { SeletorAerodromo } from "@/components/seletor-aerodromo";
-import { enviarArquivo } from "@/lib/upload-cliente";
-import { data as fmtData } from "@/lib/formato";
+import { acompanhar, enviarArquivo } from "@/lib/upload-cliente";
+import { data as fmtData, lerNumero } from "@/lib/formato";
 import { salvarAbastecimento, type Resultado } from "../acoes";
 
 const INICIAL: Resultado = { ok: true, mensagem: "" };
@@ -54,8 +54,8 @@ export function FormularioAbastecimento({
   const [leitura, setLeitura] = useState<{ confianca: number; observacao: string } | null>(null);
   const [lendo, setLendo] = useState(false);
 
-  const l = Number(litros.replace(",", "."));
-  const v = Number(valor.replace(/\./g, "").replace(",", "."));
+  const l = lerNumero(litros) ?? 0;
+  const v = lerNumero(valor) ?? 0;
   const precoLitro = l > 0 && v > 0 ? v / l : null;
 
   async function tratarComprovante(arquivo: File | undefined) {
@@ -76,7 +76,7 @@ export function FormularioAbastecimento({
     try {
       const form = new FormData();
       form.append("arquivo", arquivo);
-      const resp = await fetch("/api/comprovante", { method: "POST", body: form });
+      const resp = await acompanhar(fetch("/api/comprovante", { method: "POST", body: form }));
       const lido = (await resp.json()) as { erro?: string; data: string | null; valor: number | null; litros: number | null; aerodromo: string | null; confianca: number; observacao: string };
       if (!resp.ok) throw new Error(lido.erro ?? "Falha na leitura.");
       if (lido.data) setData(lido.data);

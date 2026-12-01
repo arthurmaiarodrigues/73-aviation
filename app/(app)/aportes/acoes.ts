@@ -28,9 +28,23 @@ export async function salvarAporte(_anterior: Resultado, form: FormData): Promis
   if (valor === null || valor <= 0) return { ok: false, mensagem: "Informe o valor." };
 
   const supabase = await criarClienteServidor();
+  const dataAporte = texto(form, "data") ?? hoje();
+  // Toque duplo: o mesmo aporte (sócio, data, valor), do mesmo autor, nos últimos 5 minutos — viraria crédito em dobro.
+  const { data: repetido } = await supabase
+    .from("aportes")
+    .select("id")
+    .eq("autor_id", user.id)
+    .eq("socio_id", socioId)
+    .eq("data", dataAporte)
+    .eq("valor", valor)
+    .is("deleted_at", null)
+    .gte("created_at", new Date(Date.now() - 5 * 60 * 1000).toISOString())
+    .limit(1)
+    .maybeSingle();
+  if (repetido) return { ok: true, mensagem: "Este aporte já tinha sido registrado agora há pouco — não lancei de novo." };
   const { error } = await supabase.from("aportes").insert({
     socio_id: socioId,
-    data: texto(form, "data") ?? hoje(),
+    data: dataAporte,
     valor,
     descricao: texto(form, "descricao"),
     comprovante_path: texto(form, "comprovante_path"),

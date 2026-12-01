@@ -45,7 +45,14 @@ export async function entrar(
   if (error) return { erro: traduzirErro(error.message) };
 
   // Destino só pode ser caminho interno — evita redirecionamento aberto.
-  const destino = proximo.startsWith("/") && !proximo.startsWith("//") ? proximo : "/inicio";
+  // "/\site.com" passava (o navegador lê a barra invertida como "/"): confere a origem de verdade.
+  let destino = "/inicio";
+  try {
+    const url = new URL(proximo, "https://app.local");
+    if (url.origin === "https://app.local" && proximo.startsWith("/") && !/[\\\s]/.test(proximo)) destino = url.pathname + url.search + url.hash;
+  } catch {
+    destino = "/inicio";
+  }
   redirect(destino);
 }
 

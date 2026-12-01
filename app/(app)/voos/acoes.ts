@@ -141,7 +141,14 @@ async function salvarVooInterno(_anterior: Resultado, form: FormData): Promise<R
   if (hFinal !== null && hInicial !== null && hFinal - hInicial > 12) return { ok: false, mensagem: "Mais de 12 h num voo só? Confira os horímetros." };
 
   // Volta junto: um segundo voo, com a própria data, que começa onde a ida terminou.
-  const comVolta = form.get("volta") === "on";
+  // Só vale "ida e volta" quando a volta tem alguma coisa preenchida (ou a ida
+  // pousou sem horímetro, só com a hora): na base o formulário abre em "Ida e
+  // volta", e quem só decolava acabava criando um SNTF → X → SNTF em aberto.
+  const voltaInformada = Boolean(
+    hora(form, "hora_decolagem_volta") || hora(form, "hora_pouso_volta") ||
+    lerNumero(form.get("horimetro_final_volta")) !== null || lerNumero(form.get("horimetro_inicial_volta")) !== null,
+  );
+  const comVolta = form.get("volta") === "on" && voltaInformada;
   const dataVolta = texto(form, "data_volta") ?? data;
   const origemVolta = icao(form, "origem_volta") ?? destino;
   const destinoVolta = icao(form, "destino_volta") ?? origem;
@@ -171,12 +178,30 @@ async function salvarVooInterno(_anterior: Resultado, form: FormData): Promise<R
     if (idaFechada && !hora(form, "hora_pouso")) {
       return { ok: false, mensagem: "Informe a hora do pouso: é o tempo de voo, da decolagem ao pouso, que conta para a revisão e para dividir o custo." };
     }
-    if (voltaJunta && voltaFechada && !hora(form, "hora_pouso_volta")) {
+    // Ida e volta num voo só: o tempo é ida (decolagem → pouso) + volta
+    // (decolagem → pouso). Do relógio de ponta a ponta sairia o tempo parado
+    // no destino também.
+    if (voltaJunta && (!hora(form, "hora_pouso") || !hora(form, "hora_decolagem_volta"))) {
+      return { ok: false, mensagem: `Informe a hora do pouso em ${destino ?? "destino"} e a da decolagem da volta: o tempo parado lá não conta como voo.` };
+    }
+    if (comVolta && !voltaJunta && !hora(form, "hora_decolagem_volta")) {
+      return { ok: false, mensagem: "Informe a hora da decolagem da volta." };
+    }
+    if (voltaFechada && !hora(form, "hora_pouso_volta")) {
       return { ok: false, mensagem: "Informe a hora do pouso da volta: é o tempo de voo que conta para a revisão." };
     }
-    if (comVolta && !voltaJunta && voltaFechada && (!hora(form, "hora_decolagem_volta") || !hora(form, "hora_pouso_volta"))) {
-      return { ok: false, mensagem: "Informe a hora da decolagem e a do pouso da volta." };
-    }
+  }
+
+  // Horário de cada trecho (decolagem → pouso), na ordem: as horas saem da
+  // soma deles (schema_v42). Ida e volta num voo só: os dois trechos; voo com
+  // escala ainda em aberto: a primeira decolagem, e cada pouso entra pelo app.
+  let pernasDecolagem: (string | null)[] = [];
+  let pernasPouso: (string | null)[] = [];
+  if (voltaJunta) {
+    pernasDecolagem = [decolagem, hora(form, "hora_decolagem_volta")];
+    pernasPouso = hora(form, "hora_pouso_volta") ? [hora(form, "hora_pouso"), hora(form, "hora_pouso_volta")] : [hora(form, "hora_pouso")];
+  } else if (escalasLista.length > 0 && hFinal === null && !hora(form, "hora_pouso") && decolagem) {
+    pernasDecolagem = [decolagem];
   }
 
   const escalasVolta = form.getAll("escala_volta").map((v) => String(v).trim().toUpperCase()).filter((v) => ICAO.test(v));
@@ -195,6 +220,24 @@ async function salvarVooInterno(_anterior: Resultado, form: FormData): Promise<R
   }
 
   const supabase = await criarClienteServidor();
+
+  // Toque duplo no "Decolei"/"Registrar": o mesmo voo, do mesmo autor, nos
+  // últimos 5 minutos, não entra de novo — abre o que já foi gravado.
+  {
+    let repetido = supabase
+      .from("voos")
+      .select("id")
+      .eq("aeronave_id", aeronave.id)
+      .eq("autor_id", user.id)
+      .eq("data", data)
+      .eq("origem", origem)
+      .is("deleted_at", null)
+      .gte("created_at", new Date(Date.now() - 5 * 60 * 1000).toISOString());
+    repetido = hInicial !== null ? repetido.eq("horimetro_inicial", hInicial) : repetido.is("horimetro_inicial", null);
+    repetido = decolagem ? repetido.eq("hora_decolagem", decolagem) : repetido;
+    const { data: ja } = await repetido.order("created_at").limit(1).maybeSingle();
+    if (ja) redirect(`/voos/${ja.id}?repetido=1`);
+  }
 
   // Continuidade do horímetro: o inicial deste voo deveria ser o final do anterior.
   const ultimo = await ultimoHorimetro(aeronave.id);
@@ -235,6 +278,9 @@ async function salvarVooInterno(_anterior: Resultado, form: FormData): Promise<R
       horimetro_final: hFinalVoo,
       hora_decolagem: hora(form, "hora_decolagem"),
       hora_pouso: voltaJunta ? hora(form, "hora_pouso_volta") : hora(form, "hora_pouso"),
+      ...(pernasDecolagem.length ? { pernas_decolagem: pernasDecolagem, pernas_pouso: pernasPouso } : {}),
+      // ida e volta num voo só: a ida (e as escalas dela) já pousou
+      ...(voltaJunta ? { pernas_concluidas: escalasLista.length + 1 } : {}),
       // sem horímetro, as horas vêm do tempo de voo (decolagem → pouso)
       horas_informadas: hInicial === null ? (horasInformadas ?? (voltaJunta ? null : tempoDeVoo(hora(form, "hora_decolagem"), hora(form, "hora_pouso")))) : null,
       combustivel_inicial_l: combInicial,
@@ -245,7 +291,7 @@ async function salvarVooInterno(_anterior: Resultado, form: FormData): Promise<R
       foto_horimetro_inicial: texto(form, "foto_inicial"),
       foto_horimetro_final: voltaJunta ? texto(form, "foto_final_volta") : texto(form, "foto_final"),
       leitura_ia: { inicial: leituraJson(form, "leitura_inicial"), final: voltaJunta ? leituraJson(form, "leitura_final_volta") : leituraJson(form, "leitura_final") },
-      status: hFinalVoo !== null || (hInicial === null && (horasInformadas !== null || hora(form, "hora_pouso") !== null)) ? "CONFIRMADO" : "RASCUNHO",
+      status: hFinalVoo !== null || (hInicial === null && (horasInformadas !== null || hora(form, voltaJunta ? "hora_pouso_volta" : "hora_pouso") !== null)) ? "CONFIRMADO" : "RASCUNHO",
       pendente_horimetro: hInicial === null,
       autor_id: user.id,
     })
@@ -283,6 +329,9 @@ async function salvarVooInterno(_anterior: Resultado, form: FormData): Promise<R
         horimetro_final: hFinalVolta,
         hora_decolagem: hora(form, "hora_decolagem_volta"),
         hora_pouso: hora(form, "hora_pouso_volta"),
+        ...(escalasVolta.length > 0 && hFinalVolta === null && !hora(form, "hora_pouso_volta") && hora(form, "hora_decolagem_volta")
+          ? { pernas_decolagem: [hora(form, "hora_decolagem_volta")], pernas_pouso: [] }
+          : {}),
         horas_informadas: hInicialVolta === null ? tempoDeVoo(hora(form, "hora_decolagem_volta"), hora(form, "hora_pouso_volta")) : null,
         pousos: escalasVolta.length + 1,
         natureza,
@@ -335,7 +384,18 @@ export async function registrarPouso(_anterior: Resultado, form: FormData): Prom
   const destino = icao(form, "destino") ?? voo.destino;
   const leituraAnterior = (voo.leitura_ia as Record<string, unknown> | null) ?? {};
   // Pousos intermediários com horímetro: a última perna sai da diferença e o total fecha certinho.
-  const { data: pernasVoo } = await supabase.from("voos").select("horimetro_pernas, escalas, pernas_concluidas").eq("id", id).maybeSingle();
+  const { data: pernasVoo } = await supabase.from("voos").select("horimetro_pernas, escalas, pernas_concluidas, pernas_decolagem, pernas_pouso").eq("id", id).maybeSingle();
+  // Horário de cada trecho: o pouso final entra na lista; a decolagem do
+  // último trecho também, quando ainda faltava (pousou numa escala antes).
+  const decs = ((pernasVoo?.pernas_decolagem as (string | null)[] | null) ?? []).map((h) => (h ? h.slice(0, 5) : null));
+  const pousosHora = ((pernasVoo?.pernas_pouso as (string | null)[] | null) ?? []).map((h) => (h ? h.slice(0, 5) : null));
+  const usaPernas = decs.length > 0 || pousosHora.length > 0;
+  if (usaPernas && decs.length <= pousosHora.length) {
+    const d = hora(form, "hora_decolagem_perna");
+    if (!d) return { ok: false, mensagem: "Informe a hora da decolagem deste último trecho." };
+    decs.push(d);
+  }
+  if (usaPernas) pousosHora.push(horaPouso);
   const leituras = ((pernasVoo?.horimetro_pernas as (string | number)[] | null) ?? []).map(Number);
   const horasPorHorimetro = leituras.length > 0 && hInicial !== null && leituras.length === ((pernasVoo?.escalas as string[] | null) ?? []).length
     ? [...leituras, hFinal].map((h, i, arr) => Math.round((h - (i === 0 ? hInicial : arr[i - 1])) * 10) / 10)
@@ -348,6 +408,7 @@ export async function registrarPouso(_anterior: Resultado, form: FormData): Prom
       destino,
       hora_pouso: horaPouso,
       ...(voo.hora_decolagem ? {} : horaDecolagem ? { hora_decolagem: horaDecolagem } : {}),
+      ...(usaPernas ? { pernas_decolagem: decs, pernas_pouso: pousosHora } : {}),
       ...(form.has("escala")
         ? (() => {
             const e = escalas(form);
@@ -414,12 +475,33 @@ export async function editarVoo(_anterior: Resultado, form: FormData): Promise<R
   const decolagem = hora(form, "hora_decolagem");
   const pouso = hora(form, "hora_pouso");
 
+  // Voo com o horário de cada trecho (pernas): a primeira decolagem e o último
+  // pouso acompanham o que foi corrigido aqui — antes o gatilho repunha os
+  // horários das pernas e a correção não fazia efeito. Escalas mudadas: as
+  // pernas antigas deixam de valer (as horas voltam ao horímetro/relógio).
+  const { data: atualPernas } = await supabase.from("voos").select("escalas, pernas_decolagem, pernas_pouso, piloto_id").eq("id", id).maybeSingle();
+  const decsAtuais = ((atualPernas?.pernas_decolagem as (string | null)[] | null) ?? []).map((h) => (h ? h.slice(0, 5) : null));
+  const pousosAtuais = ((atualPernas?.pernas_pouso as (string | null)[] | null) ?? []).map((h) => (h ? h.slice(0, 5) : null));
+  const escalasMudaram = JSON.stringify((atualPernas?.escalas as string[] | null) ?? []) !== JSON.stringify(escalasLista);
+  let pernasAtualizadas: { pernas_decolagem: (string | null)[] | null; pernas_pouso: (string | null)[] | null } | null = null;
+  if (decsAtuais.length > 0 || pousosAtuais.length > 0) {
+    if (escalasMudaram) pernasAtualizadas = { pernas_decolagem: null, pernas_pouso: null };
+    else {
+      if (decolagem && decsAtuais.length > 0) decsAtuais[0] = decolagem;
+      if (pouso && pousosAtuais.length > 0 && pousosAtuais.length === decsAtuais.length) pousosAtuais[pousosAtuais.length - 1] = pouso;
+      pernasAtualizadas = { pernas_decolagem: decsAtuais, pernas_pouso: pousosAtuais };
+    }
+  }
+  // Piloto: campo vazio mantém o do voo (piloto inativo não aparece na lista e era apagado sem aviso).
+  const pilotoNovo = pilotoBruto && UUID.test(pilotoBruto) ? pilotoBruto : ((atualPernas?.piloto_id as string | null) ?? null);
+
   const { error } = await supabase
     .from("voos")
     .update({
       data: texto(form, "data") ?? hoje(),
       hora_decolagem: decolagem,
       hora_pouso: pouso,
+      ...(pernasAtualizadas ?? {}),
       ...(fotoIni ? { foto_horimetro_inicial: fotoIni } : {}),
       ...(fotoFim ? { foto_horimetro_final: fotoFim } : {}),
       ...(leituraIa ? { leitura_ia: leituraIa } : {}),
@@ -429,7 +511,7 @@ export async function editarVoo(_anterior: Resultado, form: FormData): Promise<R
         return chegada && chegada > saida ? chegada : null;
       })(),
       socio_id: socioId,
-      piloto_id: pilotoBruto && UUID.test(pilotoBruto) ? pilotoBruto : null,
+      piloto_id: pilotoNovo,
       origem: icao(form, "origem"),
       destino: icao(form, "destino"),
       escalas: escalasLista,
@@ -486,7 +568,7 @@ export async function registrarPerna(_anterior: Resultado, form: FormData): Prom
   if (!id || !UUID.test(id)) return { ok: false, mensagem: "Voo inválido." };
 
   const supabase = await criarClienteServidor();
-  const { data: voo } = await supabase.from("voos").select("horimetro_inicial, escalas, horimetro_pernas, horas_pernas, combustivel_pernas, pernas_concluidas, leitura_ia").eq("id", id).maybeSingle();
+  const { data: voo } = await supabase.from("voos").select("horimetro_inicial, escalas, horimetro_pernas, horas_pernas, combustivel_pernas, pernas_concluidas, leitura_ia, hora_decolagem, pernas_decolagem, pernas_pouso").eq("id", id).maybeSingle();
   if (!voo) return { ok: false, mensagem: "Voo não encontrado." };
   const escalasAtuais = (voo.escalas as string[] | null) ?? [];
   const concluidas = Number(voo.pernas_concluidas ?? 0);
@@ -518,6 +600,18 @@ export async function registrarPerna(_anterior: Resultado, form: FormData): Prom
   const leituraAnterior = (voo.leitura_ia as Record<string, unknown> | null) ?? {};
   const leituraIa = leituraJson(form, "leitura_perna");
 
+  // Horário deste trecho (decolagem → pouso na escala): é o tempo de voo que conta.
+  const decs = ((voo.pernas_decolagem as (string | null)[] | null) ?? []).map((h) => (h ? h.slice(0, 5) : null));
+  const pousosHora = ((voo.pernas_pouso as (string | null)[] | null) ?? []).map((h) => (h ? h.slice(0, 5) : null));
+  if (decs.length <= pousosHora.length) {
+    const d = hora(form, "hora_decolagem_perna") ?? (decs.length === 0 ? ((voo.hora_decolagem as string | null)?.slice(0, 5) ?? null) : null);
+    if (!d) return { ok: false, mensagem: "Informe a hora da decolagem deste trecho." };
+    decs.push(d);
+  }
+  const pousoPerna = hora(form, "hora_pouso_perna");
+  if (!pousoPerna) return { ok: false, mensagem: `Informe a hora do pouso em ${pousouEm}.` };
+  pousosHora.push(pousoPerna);
+
   const { error } = await supabase
     .from("voos")
     .update({
@@ -526,6 +620,8 @@ export async function registrarPerna(_anterior: Resultado, form: FormData): Prom
       horas_pernas: horasPernas,
       combustivel_pernas: combustivel,
       pernas_concluidas: concluidas + 1,
+      pernas_decolagem: decs,
+      pernas_pouso: pousosHora,
       pousos: escalasNovas.length + 1,
       leitura_ia: leituraIa ? { ...leituraAnterior, [`perna_${concluidas + 1}`]: leituraIa } : leituraAnterior,
     })

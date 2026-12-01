@@ -260,12 +260,13 @@ function BotaoReembolsado({ id, reembolsado }: { id: string; reembolsado: boolea
         variant={reembolsado ? "fantasma" : "secundario"}
         size="pequeno"
         disabled={pendente}
-        onClick={() =>
+        onClick={() => {
+          if (!window.confirm(reembolsado ? "Desfazer a marca de reembolsado deste lançamento?" : "Marcar este lançamento como reembolsado ao piloto?")) return;
           iniciar(async () => {
             setMsg((await marcarReembolsado(id, reembolsado)).mensagem);
             router.refresh();
-          })
-        }
+          });
+        }}
       >
         {pendente ? <Loader2 className="animate-spin" /> : reembolsado ? <Undo2 /> : <Check />}
         {reembolsado ? "desfazer" : "Marcar como reembolsado"}

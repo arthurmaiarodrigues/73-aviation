@@ -4,6 +4,7 @@ import { ColarArquivo } from "@/components/anexar-arquivo";
 
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
+import { useEnvioSemLimpar } from "@/lib/use-envio";
 import { Loader2, Paperclip, Save, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -12,9 +13,9 @@ import { Label } from "@/components/ui/label";
 import { Select, Textarea } from "@/components/ui/select";
 import { Alerta } from "@/components/ui/alerta";
 import { Badge } from "@/components/ui/badge";
-import { enviarArquivo } from "@/lib/upload-cliente";
+import { acompanhar, enviarArquivo } from "@/lib/upload-cliente";
 import { CRITERIOS, ROTULO_CRITERIO, type CriterioRateio } from "@/lib/tipos";
-import { data as fmtData, reais } from "@/lib/formato";
+import { data as fmtData, lerNumero, reais } from "@/lib/formato";
 import { casarVoo } from "@/lib/casar-voo";
 import type { DespesaLinha } from "@/lib/dados/financeiro";
 import { apagarDespesa, criarFornecedor, editarDespesa, salvarDespesa, type Resultado } from "./acoes";
@@ -48,10 +49,10 @@ const rotuloCriterio = (c: CriterioTela) => (c === "PELO_VOO" ? "Pelo voo (quem 
 /** Categorias em que o custo é de quem estava com o avião naquele dia. */
 const CATEGORIAS_DO_VOO = ["TAXAS DE POUSO E NAVEGAÇÃO", "HANGAR"];
 
-function Botao({ edicao }: { edicao: boolean }) {
-  const { pending } = useFormStatus();
+function Botao({ edicao, pendente, impedido }: { edicao: boolean; pendente?: boolean; impedido?: boolean }) {
+  const pending = useFormStatus().pending || Boolean(pendente);
   return (
-    <Button type="submit" size={edicao ? "padrao" : "campo"} disabled={pending}>
+    <Button type="submit" size={edicao ? "padrao" : "campo"} disabled={pending || Boolean(impedido)}>
       {pending ? <Loader2 className="animate-spin" /> : <Save />}
       {pending ? "Salvando…" : edicao ? "Salvar alterações" : "Lançar despesa"}
     </Button>
@@ -78,7 +79,7 @@ export function FormularioDespesa({
   podeApagar: boolean;
 }) {
   const edicao = Boolean(despesa);
-  const [estado, acao] = useActionState(edicao ? editarDespesa : salvarDespesa, INICIAL);
+  const [estado, aoEnviar, pendente] = useEnvioSemLimpar(edicao ? editarDespesa : salvarDespesa, INICIAL);
 
   const [data, setData] = useState(despesa?.data ?? hoje);
   const [categoriaId, setCategoriaId] = useState(String(despesa?.categoria_id ?? categorias[0]?.id ?? ""));
@@ -110,7 +111,7 @@ export function FormularioDespesa({
   const [desconto, setDesconto] = useState(despesa && despesa.desconto > 0 ? despesa.desconto.toFixed(2).replace(".", ",") : "");
   const [leitura, setLeitura] = useState<{ confianca: number; observacao: string; fornecedor: string | null } | null>(null);
   const [itens, setItens] = useState<ItemNota[]>((despesa?.itens ?? []).map((i) => ({ descricao: i.descricao, valor: i.valor.toFixed(2).replace(".", ","), voo_id: i.voo_id ?? "" })));
-  const numero = (t: string) => Number(t.replace(/\./g, "").replace(",", ".")) || 0;
+  const numero = (t: string) => lerNumero(t) ?? 0;
   const somaItens = itens.reduce((t, i) => t + numero(i.valor), 0);
   const itensDeVoo = itens.filter((i) => i.voo_id);
   const somaDeVoo = itensDeVoo.reduce((t, i) => t + numero(i.valor), 0);
@@ -133,6 +134,8 @@ export function FormularioDespesa({
   const valorPago = Math.round(Math.max(0, valorNota - descontoNumero) * 100) / 100;
   const somaPagadores = pagadores.reduce((t, p) => t + numero(p.valor), 0);
   const valorNumero = valorPago;
+  // "Mais de um pagou" com a soma diferente do valor: o botão fica travado (o selo diz quanto falta).
+  const pagadoresNaoFecham = pagador === "VARIOS" && Math.abs(somaPagadores - valorNumero) >= 0.01;
   const mudarPagador = (i: number, campo: "socio_id" | "valor", v: string) => setPagadores((l) => l.map((x, k) => (k === i ? { ...x, [campo]: v } : x)));
   const [lendo, setLendo] = useState(false);
 
@@ -186,7 +189,7 @@ export function FormularioDespesa({
     try {
       const form = new FormData();
       form.append("arquivo", arquivo);
-      const resp = await fetch("/api/comprovante", { method: "POST", body: form });
+      const resp = await acompanhar(fetch("/api/comprovante", { method: "POST", body: form }));
       const lido = (await resp.json()) as { erro?: string; legivel: boolean; fornecedor: string | null; data: string | null; valor: number | null; descricao: string | null; categoria: string | null; itens?: { descricao: string; valor: number }[]; confianca: number; observacao: string };
       if (!resp.ok) throw new Error(lido.erro ?? "Falha na leitura.");
       if (lido.data) setData(lido.data);
@@ -225,7 +228,7 @@ export function FormularioDespesa({
 
   return (
     <div className="space-y-6">
-      <form action={acao} className="space-y-5">
+      <form onSubmit={aoEnviar} className="space-y-5">
         {despesa && <input type="hidden" name="id" value={despesa.id} />}
         <input type="hidden" name="comprovante_path" value={comprovante ?? ""} />
         {estado.mensagem && <Alerta tom={estado.ok ? "ok" : "erro"}>{estado.mensagem}</Alerta>}
@@ -564,7 +567,7 @@ export function FormularioDespesa({
           <Textarea id="observacao" name="observacao" defaultValue={despesa?.observacao ?? ""} />
         </div>
 
-        <Botao edicao={edicao} />
+        <Botao edicao={edicao} pendente={pendente} impedido={pagadoresNaoFecham} />
       </form>
 
       {podeApagar && despesa && (

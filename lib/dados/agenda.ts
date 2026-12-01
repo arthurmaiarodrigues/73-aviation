@@ -132,11 +132,14 @@ export async function garantirEscolhaAberta(aeronaveId: string, cliente?: Client
   // Reserva que terminou sem voo lançado: avisa piloto e sócio uma vez.
   for (const r of await reservasSemVoo(aeronaveId, supabase as Cliente)) {
     if (r.aviso_sem_voo_em) continue;
+    // Marca ANTES de avisar e só avisa quem marcou: o cron e uma tela aberta ao
+    // mesmo tempo mandavam o mesmo aviso duas vezes (revisão de 01/12/2026).
+    const { data: marquei } = await supabase.rpc("registrar_aviso_sem_voo", { p_reserva: r.id });
+    if (marquei !== true) continue;
     const quando = `${fmtData(r.inicio)}${r.fim !== r.inicio ? ` a ${fmtData(r.fim)}` : ""}${r.destino ? ` → ${r.destino}` : ""}`;
     await notificar({ perfis: ["piloto"] }, { titulo: "Voo não lançado", corpo: `A reserva de ${r.apelido} (${quando}) terminou sem voo registrado. Lance o voo ou marque como não realizada.`, url: "/inicio", tag: "sem-voo" });
     const { data: so } = await supabase.from("socios").select("usuario_id").eq("id", r.socio_id).maybeSingle();
     if (so?.usuario_id) await notificar({ usuarios: [so.usuario_id] }, { titulo: "Sua reserva sem voo", corpo: `${quando}: nenhum voo foi lançado. Se voou, peça ao piloto para registrar; se não, marque como não realizada.`, url: "/inicio", tag: "sem-voo" });
-    await supabase.rpc("registrar_aviso_sem_voo", { p_reserva: r.id });
   }
 
   // Pedidos de dia comum com 48 h sem objeção: aprovados; piloto e dono ficam sabendo.

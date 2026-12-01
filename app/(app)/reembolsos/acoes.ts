@@ -238,8 +238,19 @@ export async function marcarPagoDoSocio(socioId: string, desfazer = false, compr
   // O piloto fica sabendo na hora de quem entrou o PIX.
   if (!desfazer) {
     const { data: so } = await supabase.from("socios").select("apelido").eq("id", socioId).maybeSingle();
+    // Só o piloto que adiantou o dinheiro (antes avisava todos os pilotos).
+    const { data: pagos } = await supabase.from("reembolso_pagamentos").select("despesa_id").eq("socio_id", socioId).eq("pago_por", user.id).eq("pago_em", hoje());
+    const despesasPagas = (pagos ?? []).map((p) => p.despesa_id as string);
+    const { data: credores } = despesasPagas.length
+      ? await supabase.from("despesas").select("reembolso_piloto_id").in("id", despesasPagas).not("reembolso_piloto_id", "is", null)
+      : { data: [] as { reembolso_piloto_id: string }[] };
+    const pilotoIds = [...new Set((credores ?? []).map((c) => c.reembolso_piloto_id as string))];
+    const { data: logins } = pilotoIds.length
+      ? await supabase.from("pilotos").select("usuario_id").in("id", pilotoIds).not("usuario_id", "is", null)
+      : { data: [] as { usuario_id: string }[] };
+    const usuariosPiloto = (logins ?? []).map((l) => l.usuario_id as string);
     await notificar(
-      { perfis: ["piloto"] },
+      usuariosPiloto.length ? { usuarios: usuariosPiloto } : { perfis: ["piloto"] },
       { titulo: "Reembolso pago", corpo: `${so?.apelido ?? "Um sócio"} marcou o pagamento da parte dele${comprovante ? " e anexou o comprovante" : ""}.`, url: "/reembolsos", tag: "reembolso" },
     );
   }

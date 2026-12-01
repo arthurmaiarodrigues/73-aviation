@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
+import { useEnvioSemLimpar } from "@/lib/use-envio";
 import { ChevronDown, Loader2, PlaneLanding, PlaneTakeoff } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ import { FotoHorimetro, type EstadoFoto } from "@/components/foto-horimetro";
 import { SeletorAerodromo } from "@/components/seletor-aerodromo";
 import { EscalasSimples } from "@/components/escalas-simples";
 import { NATUREZAS, ROTULO_NATUREZA, ehUsoComum, type NaturezaVoo, type Perfil } from "@/lib/tipos";
-import { horasHm, horimetro as fmtHorimetro, tempoDeVoo } from "@/lib/formato";
+import { horasHm, horimetro as fmtHorimetro, lerNumero, tempoDeVoo } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 import { salvarVoo, type Resultado } from "../acoes";
 import { DivisaoLancamento } from "./divisao-lancamento";
@@ -21,14 +22,10 @@ import { DivisaoLancamento } from "./divisao-lancamento";
 const INICIAL: Resultado = { ok: true, mensagem: "" };
 const VAZIA: EstadoFoto = { caminho: null, leitura: null, valor: "" };
 
-function lerHorimetro(v: string): number | null {
-  if (!v.trim()) return null;
-  const n = Number(v.replace(/\./g, "").replace(",", "."));
-  return Number.isFinite(n) ? n : null;
-}
+const lerHorimetro = (v: string): number | null => lerNumero(v);
 
-function Botao({ rotulo, impedido, erro, aviso }: { rotulo: string; impedido?: string; erro?: string | null; aviso?: string | null }) {
-  const { pending } = useFormStatus();
+function Botao({ rotulo, impedido, erro, aviso, pendente }: { rotulo: string; impedido?: string; erro?: string | null; aviso?: string | null; pendente?: boolean }) {
+  const pending = useFormStatus().pending || Boolean(pendente);
   return (
     <>
       {impedido && <Alerta tom="atencao">{impedido}</Alerta>}
@@ -85,7 +82,7 @@ export function FormularioVoo({
   naturezaInicial?: NaturezaVoo;
   leituraAutomatica: boolean;
 }) {
-  const [estado, acao] = useActionState(salvarVoo, INICIAL);
+  const [estado, aoEnviar, pendente] = useEnvioSemLimpar(salvarVoo, INICIAL);
   const [natureza, setNatureza] = useState<NaturezaVoo>(naturezaInicial ?? "PARTICULAR");
   const foraDaBase = Boolean(origemInicial && origemInicial !== base);
   // Fora da base o trecho pendente é só a volta; na base, ida e volta juntas por padrão.
@@ -133,13 +130,16 @@ export function FormularioVoo({
   // Tempo de voo já conhecido (relógio) — só para a prévia da divisão.
   const horasDoVoo = Math.round(((tempoIda ?? 0) + (comVolta ? (tempoVolta ?? 0) : 0)) * 10) / 10;
 
-  const aberto = comVolta ? hFimVolta === null : hFimIda === null;
-  const rotuloBotao = semHorimetro ? "Registrar voo antigo" : aberto ? (comVolta ? "Registrar ida e decolei na volta" : "Decolei") : comVolta ? "Registrar ida e volta" : "Registrar voo";
+  // A volta só conta quando tem algo preenchido: na base o formulário abre em
+  // "Ida e volta", e quem só está decolando lança só a ida ("Decolei").
+  const voltaInformada = comVolta && Boolean(horaDecolagemVolta || horaPousoVolta || hFimVolta !== null || horimetroIniVolta.trim());
+  const aberto = voltaInformada ? hFimVolta === null && !horaPousoVolta : hFimIda === null && !horaPouso;
+  const rotuloBotao = semHorimetro ? "Registrar voo antigo" : aberto ? (voltaInformada ? "Registrar ida e decolei na volta" : "Decolei") : voltaInformada ? "Registrar ida e volta" : "Registrar voo";
 
   return (
     <form
       ref={formRef}
-      action={acao}
+      onSubmit={aoEnviar}
       className="space-y-6"
       onInvalidCapture={(e) => {
         const campo = e.target as HTMLInputElement;
@@ -264,12 +264,14 @@ O voo fica marcado como pendente de horímetro até o administrador conferir.
               type="time"
               value={horaPouso}
               onChange={(e) => setHoraPouso(e.target.value)}
-              required={!semHorimetro && hFimIda !== null}
+              required={!semHorimetro && (hFimIda !== null || voltaInformada)}
               className="h-12 text-lg tabular"
             />
             <p className={cn("text-xs", tempoIda !== null && horasIda !== null && Math.abs(tempoIda - horasIda) > 0.2 ? "text-atencao" : "text-marinho-300")}>
               {tempoIda === null
-                ? "É esse tempo, da decolagem ao pouso, que conta para a revisão."
+                ? comVolta && !voltaInformada
+                  ? "Só decolando? Deixe a volta em branco: o voo fica em aberto e o pouso entra pelo Início."
+                  : "É esse tempo, da decolagem ao pouso, que conta para a revisão."
                 : horasIda !== null && Math.abs(tempoIda - horasIda) > 0.2
                   ? `${horasHm(tempoIda)} no relógio e ${horasHm(horasIda)} no horímetro — confira.`
                   : `${horasHm(tempoIda)} da decolagem ao pouso.`}
@@ -343,7 +345,7 @@ O voo fica marcado como pendente de horímetro até o administrador conferir.
                 type="time"
                 value={horaDecolagemVolta}
                 onChange={(e) => setHoraDecolagemVolta(e.target.value)}
-                required={hFimVolta !== null}
+                required={voltaInformada}
                 className="h-12 text-lg tabular"
               />
             </div>
@@ -471,7 +473,7 @@ O voo fica marcado como pendente de horímetro até o administrador conferir.
       </div>
 
       <div data-erro-voo className="space-y-3">
-        <Botao rotulo={rotuloBotao} impedido={dividir && erroDivisao ? erroDivisao : undefined} erro={erroServidor} aviso={faltando} />
+        <Botao pendente={pendente} rotulo={rotuloBotao} impedido={dividir && erroDivisao ? erroDivisao : undefined} erro={erroServidor} aviso={faltando} />
       </div>
     </form>
   );

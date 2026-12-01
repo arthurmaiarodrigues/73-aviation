@@ -97,7 +97,7 @@ export default async function PaginaCombustivel() {
       <FormularioTanque
         socios={socios.map((s) => ({ id: s.id, apelido: s.apelido }))}
         fornecedores={fornecedores.map((f) => ({ id: f.id, nome: f.nome }))}
-        voos={voos.map((v) => ({ id: v.id, data: v.data, socio: v.socio, origem: v.origem, destino: v.destino }))}
+        voos={voos.map((v) => ({ id: v.id, data: v.data, socio: v.socio, socio_id: v.socio_id, origem: v.origem, destino: v.destino }))}
         hoje={hoje()}
         socioLogadoId={usuario.socioId}
         saldoLitros={saldo.litros}
@@ -267,7 +267,7 @@ async function CombustivelPiloto({ aeronaveId, capacidade }: { aeronaveId: strin
       <FormularioTanque
         socios={socios.map((s) => ({ id: s.id, apelido: s.apelido }))}
         fornecedores={[]}
-        voos={voos.map((v) => ({ id: v.id, data: v.data, socio: v.socio, origem: v.origem, destino: v.destino }))}
+        voos={voos.map((v) => ({ id: v.id, data: v.data, socio: v.socio, socio_id: v.socio_id, origem: v.origem, destino: v.destino }))}
         hoje={hoje()}
         socioLogadoId={null}
         saldoLitros={litros}

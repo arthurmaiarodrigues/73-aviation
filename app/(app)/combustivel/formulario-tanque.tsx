@@ -11,8 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, Textarea } from "@/components/ui/select";
 import { Alerta } from "@/components/ui/alerta";
-import { enviarArquivo } from "@/lib/upload-cliente";
-import { data as fmtData, litros as fmtLitros, reais } from "@/lib/formato";
+import { acompanhar, enviarArquivo } from "@/lib/upload-cliente";
+import { data as fmtData, lerNumero, litros as fmtLitros, reais } from "@/lib/formato";
 import { apagarMovimentoTanque, salvarMovimentoTanque, type Resultado } from "./acoes";
 
 const INICIAL: Resultado = { ok: true, mensagem: "" };
@@ -46,7 +46,7 @@ export function FormularioTanque({
 }: {
   socios: { id: string; apelido: string }[];
   fornecedores: { id: string; nome: string }[];
-  voos: { id: string; data: string; socio: string | null; origem: string | null; destino: string | null }[];
+  voos: { id: string; data: string; socio: string | null; socio_id?: string | null; origem: string | null; destino: string | null }[];
   hoje: string;
   socioLogadoId: string | null;
   saldoLitros: number;
@@ -57,6 +57,11 @@ export function FormularioTanque({
   const [estado, acao] = useActionState(salvarMovimentoTanque, INICIAL);
   const [tipo, setTipo] = useState<Tipo>("RETIRADA");
   const [litros, setLitros] = useState("");
+  // Retirada: o voo mais recente já vem escolhido para o piloto, e o "por conta de" segue o voo.
+  // Antes vinha "Sociedade" e os litros de voo particular iam para a divisão dos quatro.
+  const vooInicial = somenteRetirada ? (voos[0] ?? null) : null;
+  const [vooRetirada, setVooRetirada] = useState(vooInicial?.id ?? "");
+  const [socioRetirada, setSocioRetirada] = useState(socioLogadoId ?? (vooInicial ? (vooInicial.socio_id ?? "SOCIEDADE") : somenteRetirada ? "" : "SOCIEDADE"));
   const [valor, setValor] = useState("");
   const [medido, setMedido] = useState("");
   const [comprovante, setComprovante] = useState<string | null>(null);
@@ -77,9 +82,9 @@ export function FormularioTanque({
     }
   }, [estado]);
 
-  const l = Number(litros.replace(",", "."));
-  const v = Number(valor.replace(/\./g, "").replace(",", "."));
-  const m = Number(medido.replace(",", "."));
+  const l = lerNumero(litros) ?? 0;
+  const v = lerNumero(valor) ?? 0;
+  const m = lerNumero(medido) ?? NaN;
   const ajuste = medido !== "" && Number.isFinite(m) ? Math.round((m - saldoLitros) * 10) / 10 : null;
 
   async function tratarComprovante(arquivo: File | undefined) {
@@ -100,7 +105,7 @@ export function FormularioTanque({
     try {
       const form = new FormData();
       form.append("arquivo", arquivo);
-      const resp = await fetch("/api/comprovante", { method: "POST", body: form });
+      const resp = await acompanhar(fetch("/api/comprovante", { method: "POST", body: form }));
       const lido = (await resp.json()) as { erro?: string; data: string | null; valor: number | null; litros: number | null; confianca: number; observacao: string };
       if (!resp.ok) throw new Error(lido.erro ?? "Falha na leitura.");
       if (lido.data) setData(lido.data);
@@ -164,7 +169,10 @@ export function FormularioTanque({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="socio_id">Por conta de</Label>
-              <Select id="socio_id" name="socio_id" defaultValue={socioLogadoId ?? "SOCIEDADE"} className="h-12">
+              <Select id="socio_id" name="socio_id" value={socioRetirada} onChange={(e) => setSocioRetirada(e.target.value)} required className="h-12">
+                <option value="" disabled>
+                  Escolha…
+                </option>
                 {socios.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.apelido}
@@ -175,7 +183,18 @@ export function FormularioTanque({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="voo_id">Voo relacionado</Label>
-              <Select id="voo_id" name="voo_id" defaultValue="" className="h-12">
+              <Select
+                id="voo_id"
+                name="voo_id"
+                value={vooRetirada}
+                onChange={(e) => {
+                  setVooRetirada(e.target.value);
+                  // o voo diz por conta de quem foi o combustível
+                  const vv = voos.find((x) => x.id === e.target.value);
+                  if (vv) setSocioRetirada(vv.socio_id ?? "SOCIEDADE");
+                }}
+                className="h-12"
+              >
                 <option value="">—</option>
                 {voos.map((vv) => (
                   <option key={vv.id} value={vv.id}>

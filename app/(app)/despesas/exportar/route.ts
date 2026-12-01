@@ -5,14 +5,14 @@ import { usuarioDaSessao } from "@/lib/perfil";
 import { aeronaveAtiva, listarSocios } from "@/lib/dados/cadastros";
 import { listarDespesas } from "@/lib/dados/financeiro";
 import { DATA_BR, MOEDA, adicionarTotal, cabecalhosXlsx, dataExcel, formatarCabecalho, nomeArquivo } from "@/lib/dados/exportacao";
-import { ROTULO_CRITERIO, veValores } from "@/lib/tipos";
+import { ROTULO_CRITERIO, veDados } from "@/lib/tipos";
 
 export const runtime = "nodejs";
 
 /** Uma coluna por sócio com a parte de cada um — o formato que os sócios já conhecem. */
 export async function GET(request: Request) {
   const { user, usuario } = await usuarioDaSessao();
-  if (!user || !usuario?.ativo || !veValores(usuario.perfil)) return NextResponse.json({ erro: "Sem acesso." }, { status: 403 });
+  if (!user || !usuario?.ativo || !veDados(usuario.perfil)) return NextResponse.json({ erro: "Sem acesso." }, { status: 403 });
 
   const url = new URL(request.url);
   const p = (k: string) => url.searchParams.get(k) || undefined;

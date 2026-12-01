@@ -5,7 +5,7 @@ import { usuarioDaSessao } from "@/lib/perfil";
 import { aeronaveAtiva } from "@/lib/dados/cadastros";
 import { listarContas } from "@/lib/dados/contas";
 import { DATA_BR, MOEDA, adicionarTotal, formatarCabecalho, nomeArquivo } from "@/lib/dados/exportacao";
-import { veValores } from "@/lib/tipos";
+import { veDados } from "@/lib/tipos";
 
 export const runtime = "nodejs";
 
@@ -14,7 +14,7 @@ const SITUACAO: Record<string, string> = { PAGA: "PAGA", VENCIDA: "VENCIDA", VEN
 /** As contas a pagar com o vencimento, a nota ligada e o pagamento. */
 export async function GET() {
   const { user, usuario } = await usuarioDaSessao();
-  if (!user || !usuario?.ativo || !veValores(usuario.perfil)) return NextResponse.json({ erro: "Sem acesso." }, { status: 403 });
+  if (!user || !usuario?.ativo || !veDados(usuario.perfil)) return NextResponse.json({ erro: "Sem acesso." }, { status: 403 });
 
   const aeronave = await aeronaveAtiva();
   const contas = await listarContas(aeronave.id);

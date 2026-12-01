@@ -1,6 +1,7 @@
 import "server-only";
 
 import { criarClienteServidor } from "@/lib/supabase/server";
+import { emPaginas } from "@/lib/dados/paginar";
 
 export type ResumoSocio = {
   socio_id: string;
@@ -135,13 +136,14 @@ export async function linhasDoMes(aeronaveId: string, mes: string): Promise<Linh
 /** Meses com movimento (voo, despesa ou aporte), do mais recente ao mais antigo. */
 export async function mesesComMovimento(aeronaveId: string): Promise<string[]> {
   const supabase = await criarClienteServidor();
+  // De mil em mil: o Supabase corta em 1.000 linhas sem avisar.
   const [v, d, a] = await Promise.all([
-    supabase.from("voos").select("data").eq("aeronave_id", aeronaveId).is("deleted_at", null),
-    supabase.from("despesas").select("data").eq("aeronave_id", aeronaveId).is("deleted_at", null),
-    supabase.from("aportes").select("data").is("deleted_at", null),
+    emPaginas<{ data: string }>(supabase.from("voos").select("data").eq("aeronave_id", aeronaveId).is("deleted_at", null).order("data").order("id")),
+    emPaginas<{ data: string }>(supabase.from("despesas").select("data").eq("aeronave_id", aeronaveId).is("deleted_at", null).order("data").order("id")),
+    emPaginas<{ data: string }>(supabase.from("aportes").select("data").is("deleted_at", null).order("data").order("id")),
   ]);
   const meses = new Set<string>();
-  for (const l of [...(v.data ?? []), ...(d.data ?? []), ...(a.data ?? [])]) meses.add(`${String(l.data).slice(0, 7)}-01`);
+  for (const l of [...v, ...d, ...a]) meses.add(`${String(l.data).slice(0, 7)}-01`);
   return [...meses].sort().reverse();
 }
 

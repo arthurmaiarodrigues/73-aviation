@@ -73,6 +73,19 @@ export async function salvarConta(_a: Resultado, form: FormData): Promise<Result
     return { ok: true, mensagem: "Conta atualizada." };
   }
 
+  // Toque duplo: a mesma conta (valor e vencimento), do mesmo autor, nos últimos 5 minutos.
+  const { data: repetida } = await supabase
+    .from("contas_pagar")
+    .select("id")
+    .eq("autor_id", quem.id)
+    .eq("valor", valor)
+    .eq("vencimento", vencimento)
+    .is("deleted_at", null)
+    .gte("created_at", new Date(Date.now() - 5 * 60 * 1000).toISOString())
+    .limit(1)
+    .maybeSingle();
+  if (repetida) return { ok: true, mensagem: "Esta conta já tinha sido lançada agora há pouco — não lancei de novo." };
+
   const aeronave = await aeronaveAtiva();
   const { error } = await supabase.from("contas_pagar").insert({ ...campos, boleto_path: boleto, aeronave_id: aeronave.id, autor_id: quem.id });
   if (error) return { ok: false, mensagem: `Falha ao gravar: ${error.message}` };
