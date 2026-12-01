@@ -18,16 +18,36 @@ import { ROTULO_NATUREZA } from "@/lib/tipos";
  * um (v_voo_socio, a mesma conta do Fechamento), e a aba RESUMO separa de onde
  * vêm as horas de cada sócio.
  *
+ * AGRUPAR (mesmo dia): "agrupar por sócio, por mês, os dois, para facilitar na
+ * hora de apresentar". Cada grupo tem um título (linha em negrito só com o
+ * texto na 1ª célula) e um subtotal (linha em negrito com números) — é assim
+ * que lib/pdf/planilha.ts reconhece e desenha os dois no PDF.
+ *   · por sócio: os voos em que ele tem parte, com a coluna PARTE DO SÓCIO
+ *     (um voo dividido aparece no grupo de cada um, com a parte de cada um);
+ *   · por mês: os voos do mês, com a coluna de cada sócio, e a aba RESUMO POR
+ *     MÊS (mês × sócio);
+ *   · sócio e mês: um grupo para cada sócio em cada mês, o total do sócio
+ *     depois dos meses dele, e a aba RESUMO POR MÊS.
+ *
  * Aba 1 no layout da aba HORIMETRO da planilha antiga, com as colunas novas.
  * O PDF sai da mesma planilha (lib/pdf/planilha.ts).
  */
 
+export type Agrupar = "" | "SOCIO" | "MES" | "SOCIO_MES";
+export const AGRUPAMENTOS: Agrupar[] = ["", "SOCIO", "MES", "SOCIO_MES"];
+
 const PARTE_COMUM = new Set(["SOCIEDADE", "TRANSLADO_MANUTENCAO", "VOO_TESTE"]);
+const MESES = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
+
+/** Faixa do título do grupo (laranja-100) e do subtotal (areia-200), como no app. */
+const COR_GRUPO = "FFFBE4D2";
+const COR_SUBTOTAL = "FFE9E3D9";
 
 type Socio = { id: string; apelido: string };
 
 const umDecimo = (n: number) => Math.round(n * 10) / 10;
 const br = (iso: string) => iso.split("-").reverse().join("/");
+const nomeDoMes = (mes: string) => `${MESES[Number(mes.slice(5, 7)) - 1]}/${mes.slice(0, 4)}`;
 
 /** De onde vêm as horas do sócio neste voo. */
 function origemDaParte(v: VooLinha, socioId: string): "PROPRIO" | "COMUM" | "DIVIDIDO" {
@@ -36,17 +56,37 @@ function origemDaParte(v: VooLinha, socioId: string): "PROPRIO" | "COMUM" | "DIV
   return v.socio_id === null || PARTE_COMUM.has(v.natureza) ? "COMUM" : "PROPRIO";
 }
 
+/** Agrupa mantendo a ordem em que as chaves aparecem. */
+function agruparPor<T>(lista: T[], chave: (x: T) => string): [string, T[]][] {
+  const grupos = new Map<string, T[]>();
+  for (const x of lista) {
+    const k = chave(x);
+    grupos.set(k, [...(grupos.get(k) ?? []), x]);
+  }
+  return [...grupos.entries()];
+}
+
+function pintar(linha: ExcelJS.Row, colunas: number, cor: string) {
+  linha.font = { bold: true };
+  for (let c = 1; c <= colunas; c++) linha.getCell(c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: cor } };
+}
+
 /**
  * `paraPdf`: o papel não comporta as 20 colunas do Excel — data e nome
  * quebravam em duas linhas. Sai sem combustível, pousos e observação, com
  * cabeçalhos curtos; o Excel continua completo.
  */
-export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: FiltroVoos, paraPdf = false) {
-  const doSocio = filtro.socio && filtro.socio !== "SOCIEDADE" ? socios.find((s) => s.id === filtro.socio) ?? null : null;
-  // Uma coluna por sócio que aparece nos voos; com um sócio escolhido, só a dele.
-  const colunasSocio = doSocio
+export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: FiltroVoos, paraPdf = false, agrupar: Agrupar = "") {
+  const doSocio = filtro.socio && filtro.socio !== "SOCIEDADE" ? (socios.find((s) => s.id === filtro.socio) ?? null) : null;
+  // Os sócios que aparecem nos voos; com um sócio escolhido, só ele.
+  const sociosDosVoos = doSocio
     ? [doSocio]
     : socios.filter((s) => voos.some((v) => (v.partes[s.id] ?? 0) > 0 || v.socio_id === s.id)).sort((a, b) => a.apelido.localeCompare(b.apelido, "pt-BR"));
+  const porSocio = agrupar === "SOCIO" || agrupar === "SOCIO_MES";
+  const porMes = agrupar === "MES" || agrupar === "SOCIO_MES";
+  // Agrupado por sócio, cada linha é a parte de UM sócio: uma coluna só. Senão, uma coluna por sócio.
+  const colunasSocio = porSocio ? [] : sociosDosVoos;
+  const doVoo = (v: VooLinha, s: Socio) => (v.partes[s.id] ?? 0) > 0 || v.socio_id === s.id;
 
   const wb = new ExcelJS.Workbook();
   wb.creator = "73 Aviation";
@@ -68,7 +108,9 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
     { header: paraPdf ? "HORÍM. INI." : "HORÍMETRO INICIAL", key: "hi", width: 18, style: { numFmt: DECIMAL_1 } },
     { header: paraPdf ? "HORÍM. FIM" : "HORÍMETRO FINAL", key: "hf", width: 17, style: { numFmt: DECIMAL_1 } },
     { header: paraPdf ? "HORAS" : "HORAS DO VOO", key: "horas", width: 13, style: { numFmt: DECIMAL_1 } },
-    ...colunasSocio.map((s) => ({ header: doSocio ? `PARTE DE ${s.apelido}` : s.apelido, key: `s_${s.id}`, width: Math.max(12, s.apelido.length + 4), style: { numFmt: DECIMAL_1 } })),
+    ...(porSocio
+      ? [{ header: doSocio ? `PARTE DE ${doSocio.apelido}` : "PARTE DO SÓCIO", key: "parte", width: 16, style: { numFmt: DECIMAL_1 } }]
+      : colunasSocio.map((s) => ({ header: doSocio ? `PARTE DE ${s.apelido}` : s.apelido, key: `s_${s.id}`, width: Math.max(12, s.apelido.length + 4), style: { numFmt: DECIMAL_1 } }))),
     ...(paraPdf
       ? []
       : [
@@ -85,8 +127,7 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
   ws.columns = colunas;
   formatarCabecalho(ws, colunas.length);
 
-  const ordem = [...voos].reverse();
-  for (const v of ordem) {
+  function linhaDoVoo(v: VooLinha, de?: Socio) {
     const linha: Record<string, unknown> = {
       data: dataExcel(v.data),
       socio: v.divisao.length > 0 ? "DIVIDIDO" : (v.socio ?? "SOCIEDADE"),
@@ -107,12 +148,56 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
       situacao: paraPdf && v.status === "CONFIRMADO" && !v.pendente_horimetro ? "OK" : v.horimetro_final === null && v.horimetro_inicial !== null && !v.hora_pouso ? "EM VOO" : v.pendente_horimetro ? "HORÍMETRO PENDENTE" : v.status,
       obs: v.observacao ?? "",
     };
+    if (de) linha.parte = v.partes[de.id] ?? 0;
     for (const s of colunasSocio) linha[`s_${s.id}`] = v.partes[s.id] ?? null;
     ws.addRow(linha);
   }
-  const totalHoras = umDecimo(voos.reduce((t, v) => t + v.horas, 0));
-  const totalPorSocio = colunasSocio.map((s) => umDecimo(voos.reduce((t, v) => t + (v.partes[s.id] ?? 0), 0)));
-  adicionarTotal(ws, ["TOTAL", ...Array(antesDasHoras - 1).fill(null), totalHoras, ...totalPorSocio]);
+
+  const somaHoras = (lista: VooLinha[]) => umDecimo(lista.reduce((t, v) => t + v.horas, 0));
+  const somaParte = (lista: VooLinha[], s: Socio) => umDecimo(lista.reduce((t, v) => t + (v.partes[s.id] ?? 0), 0));
+  const vazias = () => Array(antesDasHoras - 1).fill(null);
+
+  function grupo(titulo: string) {
+    pintar(ws.addRow([titulo]), colunas.length, COR_GRUPO);
+  }
+  function subtotal(rotulo: string, lista: VooLinha[], de?: Socio) {
+    const valores = de ? [somaHoras(lista), somaParte(lista, de)] : [somaHoras(lista), ...colunasSocio.map((s) => somaParte(lista, s))];
+    pintar(ws.addRow([rotulo, ...vazias(), ...valores]), colunas.length, COR_SUBTOTAL);
+  }
+
+  const ordem = [...voos].reverse(); // do mais antigo ao mais novo
+  const mesDe = (v: VooLinha) => v.data.slice(0, 7);
+  if (porSocio) {
+    for (const s of sociosDosVoos) {
+      const dele = ordem.filter((v) => doVoo(v, s));
+      if (porMes) {
+        for (const [mes, doMes] of agruparPor(dele, mesDe)) {
+          grupo(`${s.apelido} — ${nomeDoMes(mes)}`);
+          for (const v of doMes) linhaDoVoo(v, s);
+          subtotal(`TOTAL DE ${s.apelido} EM ${nomeDoMes(mes)}`, doMes, s);
+        }
+        subtotal(`TOTAL DE ${s.apelido}`, dele, s);
+      } else {
+        grupo(s.apelido);
+        for (const v of dele) linhaDoVoo(v, s);
+        subtotal(`TOTAL DE ${s.apelido}`, dele, s);
+      }
+    }
+  } else if (porMes) {
+    for (const [mes, doMes] of agruparPor(ordem, mesDe)) {
+      grupo(nomeDoMes(mes));
+      for (const v of doMes) linhaDoVoo(v);
+      subtotal(`TOTAL DE ${nomeDoMes(mes)}`, doMes);
+    }
+  } else {
+    for (const v of ordem) linhaDoVoo(v);
+  }
+
+  const totalHoras = somaHoras(voos);
+  const totalPorSocio = sociosDosVoos.map((s) => somaParte(voos, s));
+  const somaPartes = umDecimo(totalPorSocio.reduce((t, h) => t + h, 0));
+  // Agrupado por sócio, o pé traz as horas dos voos (cada voo uma vez) e a soma das partes de todos.
+  adicionarTotal(ws, ["TOTAL", ...vazias(), totalHoras, ...(porSocio ? [somaPartes] : totalPorSocio)]);
 
   // ── Aba 2: o resumo por sócio ──────────────────────────────────────────
   const rs = wb.addWorksheet("RESUMO POR SÓCIO");
@@ -127,9 +212,8 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
   ];
   rs.columns = colunasResumo;
   formatarCabecalho(rs, colunasResumo.length);
-  const somaPartes = totalPorSocio.reduce((t, h) => t + h, 0);
   const soma = { nproprios: 0, proprios: 0, comum: 0, dividido: 0, total: 0 };
-  for (const s of colunasSocio) {
+  for (const s of sociosDosVoos) {
     const r = { nproprios: 0, proprios: 0, comum: 0, dividido: 0, total: 0 };
     for (const v of voos) {
       const h = v.partes[s.id] ?? 0;
@@ -154,14 +238,41 @@ export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: Filtr
   }
   adicionarTotal(rs, ["TOTAL", soma.nproprios, umDecimo(soma.proprios), umDecimo(soma.comum), umDecimo(soma.dividido), umDecimo(soma.total), ...(doSocio ? [] : [somaPartes > 0 ? 1 : 0])]);
 
+  // ── Aba 3 (agrupado por mês): mês × sócio ──────────────────────────────
+  if (porMes) {
+    const rm = wb.addWorksheet("RESUMO POR MÊS");
+    const colunasMes: Partial<ExcelJS.Column>[] = [
+      { header: "MÊS", key: "mes", width: 16 },
+      { header: "VOOS", key: "voos", width: 8 },
+      { header: "HORAS DE VOO", key: "horas", width: 14, style: { numFmt: DECIMAL_1 } },
+      ...sociosDosVoos.map((s) => ({ header: doSocio ? `PARTE DE ${s.apelido}` : s.apelido, key: `s_${s.id}`, width: Math.max(12, s.apelido.length + 4), style: { numFmt: DECIMAL_1 } })),
+    ];
+    rm.columns = colunasMes;
+    formatarCabecalho(rm, colunasMes.length);
+    for (const [mes, doMes] of agruparPor(ordem, mesDe)) {
+      const linha: Record<string, unknown> = { mes: nomeDoMes(mes), voos: doMes.length, horas: somaHoras(doMes) };
+      for (const s of sociosDosVoos) linha[`s_${s.id}`] = somaParte(doMes, s);
+      rm.addRow(linha);
+    }
+    adicionarTotal(rm, ["TOTAL", voos.length, totalHoras, ...totalPorSocio]);
+  }
+
   // ── Nome e o que foi filtrado (vai no título e no papel) ───────────────
   const periodo = filtro.de && filtro.ate ? `${br(filtro.de)} a ${br(filtro.ate)}` : filtro.de ? `desde ${br(filtro.de)}` : filtro.ate ? `até ${br(filtro.ate)}` : "todo o período";
   const quem = doSocio ? (filtro.soPorConta ? `${doSocio.apelido} (só os voos por conta dele)` : `${doSocio.apelido} (voos em que tem parte, como no Fechamento)`) : filtro.socio === "SOCIEDADE" ? "voos por conta da sociedade" : "todos os sócios";
+  const comoAgrupa = { "": "", SOCIO: "agrupado por sócio", MES: "agrupado por mês", SOCIO_MES: "agrupado por sócio e mês" }[agrupar];
   const subtitulos = [
-    `Sócio: ${quem} · Período: ${periodo}${filtro.natureza ? ` · ${ROTULO_NATUREZA[filtro.natureza as keyof typeof ROTULO_NATUREZA] ?? filtro.natureza}` : ""}`,
+    `Sócio: ${quem} · Período: ${periodo}${filtro.natureza ? ` · ${ROTULO_NATUREZA[filtro.natureza as keyof typeof ROTULO_NATUREZA] ?? filtro.natureza}` : ""}${comoAgrupa ? ` · ${comoAgrupa}` : ""}`,
     `${voos.length} voo${voos.length === 1 ? "" : "s"} · ${String(totalHoras).replace(".", ",")} h de voo${doSocio ? ` · parte de ${doSocio.apelido}: ${String(totalPorSocio[0] ?? 0).replace(".", ",")} h` : ""}`,
   ];
-  const assunto = ["VOOS PP-ZNM", doSocio?.apelido ?? (filtro.socio === "SOCIEDADE" ? "SOCIEDADE" : null), filtro.de || filtro.ate ? periodo.replace(/\//g, "-") : null].filter(Boolean).join(" - ");
+  const assunto = [
+    "VOOS PP-ZNM",
+    doSocio?.apelido ?? (filtro.socio === "SOCIEDADE" ? "SOCIEDADE" : null),
+    filtro.de || filtro.ate ? periodo.replace(/\//g, "-") : null,
+    comoAgrupa ? comoAgrupa.replace("agrupado ", "").toUpperCase() : null,
+  ]
+    .filter(Boolean)
+    .join(" - ");
 
   return { wb, nome: nomeArquivo(assunto), subtitulos };
 }

@@ -19,6 +19,14 @@ import { cn } from "@/lib/utils";
 
 type Opcao = { valor: string; rotulo: string };
 type Periodo = "TUDO" | "MES" | "INTERVALO";
+type Agrupar = "" | "SOCIO" | "MES" | "SOCIO_MES";
+
+const AGRUPAR: { valor: Agrupar; rotulo: string; explica: string }[] = [
+  { valor: "", rotulo: "Sem agrupar", explica: "Os voos em ordem de data." },
+  { valor: "SOCIO", rotulo: "Por sócio", explica: "Os voos de cada sócio, com a parte dele e o total." },
+  { valor: "MES", rotulo: "Por mês", explica: "Os voos de cada mês, com o total do mês e de cada sócio." },
+  { valor: "SOCIO_MES", rotulo: "Sócio e mês", explica: "Cada sócio mês a mês, com o total do mês e o do sócio." },
+];
 
 export type FiltrosDaTela = { socio?: string; conta?: string; mes?: string; de?: string; ate?: string; natureza?: string; aerodromo?: string; pendentes?: string };
 
@@ -47,6 +55,7 @@ function Janela({ socios, naturezas, atual, aoFechar }: { socios: Opcao[]; natur
   const [de, setDe] = useState(atual.de ?? "");
   const [ate, setAte] = useState(atual.ate ?? "");
   const [natureza, setNatureza] = useState(atual.natureza ?? "");
+  const [agrupar, setAgrupar] = useState<Agrupar>("");
   const [gerando, setGerando] = useState(false);
   const [aviso, setAviso] = useState<{ texto: string; podeInsistir: boolean } | null>(null);
 
@@ -68,6 +77,7 @@ function Janela({ socios, naturezas, atual, aoFechar }: { socios: Opcao[]; natur
     if (ate) consulta.set("ate", ate);
   }
   if (natureza) consulta.set("natureza", natureza);
+  if (agrupar) consulta.set("agrupar", agrupar);
   // O que está na tela e a janela não mostra segue junto.
   if (atual.aerodromo) consulta.set("aerodromo", atual.aerodromo);
   if (atual.pendentes) consulta.set("pendentes", atual.pendentes);
@@ -182,6 +192,21 @@ function Janela({ socios, naturezas, atual, aoFechar }: { socios: Opcao[]; natur
               ))}
             </Select>
           </div>
+
+          <fieldset>
+            <legend className="text-xs font-medium">Agrupar</legend>
+            <div className="mt-1 grid gap-2 sm:grid-cols-2">
+              {AGRUPAR.map((o) => (
+                <label key={o.valor || "nada"} className={cn("cursor-pointer rounded border p-3 text-sm", agrupar === o.valor ? "border-laranja bg-laranja/5" : "border-marinho-100 dark:border-marinho-300")}>
+                  <span className="flex items-center gap-2 font-medium">
+                    <input type="radio" name="exp-agrupar" checked={agrupar === o.valor} onChange={() => setAgrupar(o.valor)} />
+                    {o.rotulo}
+                  </span>
+                  <span className="mt-1 block text-xs text-marinho-300">{o.explica}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
           {atual.aerodromo || atual.pendentes ? (
             <p className="text-xs text-marinho-300">

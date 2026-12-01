@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { usuarioDaSessao } from "@/lib/perfil";
 import { aeronaveAtiva, listarSocios } from "@/lib/dados/cadastros";
 import { listarVoos, periodoDoFiltro, type FiltroVoos } from "@/lib/dados/voos";
-import { planilhaDosVoos } from "@/lib/dados/voos-exportar";
+import { AGRUPAMENTOS, planilhaDosVoos, type Agrupar } from "@/lib/dados/voos-exportar";
 import { responderPlanilha } from "@/lib/dados/responder-planilha";
 
 export const runtime = "nodejs";
@@ -31,10 +31,14 @@ export async function GET(request: Request) {
     comPartes: true,
   };
 
+  // Agrupar por sócio, por mês ou pelos dois (vazio = lista corrida).
+  const pedido = (p("agrupar") ?? "") as Agrupar;
+  const agrupar: Agrupar = AGRUPAMENTOS.includes(pedido) ? pedido : "";
+
   try {
     const aeronave = await aeronaveAtiva();
     const [voos, socios] = await Promise.all([listarVoos(aeronave.id, filtro, 5000), listarSocios()]);
-    const { wb, nome, subtitulos } = planilhaDosVoos(voos, socios, filtro, url.searchParams.get("formato") === "pdf");
+    const { wb, nome, subtitulos } = planilhaDosVoos(voos, socios, filtro, url.searchParams.get("formato") === "pdf", agrupar);
     return await responderPlanilha(request, wb, nome, subtitulos);
   } catch (e) {
     return new NextResponse(e instanceof Error ? e.message : "Não deu para gerar o arquivo.", { status: 500, headers: { "content-type": "text/plain; charset=utf-8" } });

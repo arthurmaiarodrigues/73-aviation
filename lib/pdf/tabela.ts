@@ -24,12 +24,23 @@ export type ColunaDoPdf = {
   alinhar?: "esquerda" | "direita" | "centro";
 };
 
+export type EstiloDaLinha = "GRUPO" | "SUBTOTAL";
+
 export type TabelaDoPdf = {
   titulo: string;
   /** Linhas pequenas debaixo do título: período, filtros, quantas linhas. */
   subtitulos?: string[];
   colunas: ColunaDoPdf[];
   linhas: string[][];
+  /**
+   * Linhas de agrupamento (73 Aviation, 01/12/2026), uma entrada por linha:
+   *   · "GRUPO" — título do grupo (o texto da 1ª célula), numa faixa de
+   *     largura inteira; nunca fica sozinho no pé da página;
+   *   · "SUBTOTAL" — em negrito com um traço em cima; o rótulo (1ª célula)
+   *     ocupa as colunas vazias até o primeiro número.
+   * Sem entrada (ou null), a linha é comum.
+   */
+  estilos?: (EstiloDaLinha | null)[];
   /** A última linha, em negrito. Uma célula por coluna (vazia onde não soma). */
   total?: string[];
   /** À esquerda no rodapé de cada página. */
@@ -82,6 +93,7 @@ const CARVAO = rgb(0.055, 0.157, 0.275); // marinho #0E2846
 const AREIA = rgb(0.953, 0.937, 0.91); // areia #F3EFE8
 const ZEBRA = rgb(0.957, 0.949, 0.933);
 const CINZA = rgb(0.424, 0.478, 0.549); // marinho-300
+const FAIXA_DO_GRUPO = rgb(0.984, 0.894, 0.824); // laranja-100 #FBE4D2
 
 /** Só o que a Helvetica desenha: Latin-1 e a pontuação tipográfica do WinAnsi. O resto vira "?". */
 const FORA_DO_LATINO = /[^\u0020-\u007e\u00a0-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u20ac]/g;
@@ -272,7 +284,13 @@ export async function tabelaEmPdf(t: TabelaDoPdf): Promise<Uint8Array> {
   const negrito = await pdf.embedFont(StandardFonts.HelveticaBold);
 
   const peloConteudo = t.larguras === "conteudo";
-  const medidas = peloConteudo ? medirColunas(t, normal, negrito) : null;
+  const estilos = t.estilos ?? [];
+  // O título do grupo ocupa a largura inteira e o rótulo do subtotal se espalha: nenhum dos dois alarga coluna.
+  const paraMedir: TabelaDoPdf = {
+    ...t,
+    linhas: t.linhas.flatMap((l, i) => (estilos[i] === "GRUPO" ? [] : estilos[i] === "SUBTOTAL" ? [["", ...l.slice(1)]] : [l])),
+  };
+  const medidas = peloConteudo ? medirColunas(paraMedir, normal, negrito) : null;
   // A largura que as colunas pedem, na letra cheia, para nove em cada dez textos caberem numa linha.
   const pedem = medidas ? somar(medidas.map((m) => m.ideal + 2 * FOLGA)) : 0;
   // "auto": A4 enquanto couber nele com um quinto de aperto (que a letra menor e a quebra de linha absorvem).
@@ -342,11 +360,41 @@ export async function tabelaEmPdf(t: TabelaDoPdf): Promise<Uint8Array> {
 
   novaPagina();
   const chao = margem + ALTURA_DO_RODAPE + 6;
+  let zebra = 0;
+  /** A linha que vem depois de um subtotal ou do total não fica para a página seguinte sozinha. */
+  const reservar = (n: number) => (estilos[n + 1] === "SUBTOTAL" || (n === t.linhas.length - 1 && t.total) ? ALTURA_DA_LINHA : 0);
   t.linhas.forEach((textos, n) => {
+    const estilo = estilos[n] ?? null;
+    if (estilo === "GRUPO") {
+      const alto = ALTURA_DA_LINHA + 3;
+      // O título leva junto ao menos uma linha: no pé da página ele passa para a próxima.
+      if (y - 6 - alto - ALTURA_DA_LINHA < chao) novaPagina();
+      else if (n > 0) y -= 6;
+      y -= alto;
+      pagina.drawRectangle({ x: margem, y, width: util, height: alto, color: FAIXA_DO_GRUPO });
+      const titulo = latino(textos.find((s) => s) ?? "");
+      pagina.drawText(caber(titulo, negrito, corpo + 1.5, util - 2 * FOLGA), { x: margem + FOLGA, y: y + 6, size: corpo + 1.5, font: negrito, color: CARVAO });
+      zebra = 0;
+      return;
+    }
+    if (estilo === "SUBTOTAL") {
+      const linha = preparar(["", ...textos.slice(1)], negrito, false);
+      if (y - linha.altura - reservar(n) < chao) novaPagina();
+      y -= linha.altura;
+      pagina.drawLine({ start: { x: margem, y: y + linha.altura }, end: { x: margem + util, y: y + linha.altura }, thickness: 0.5, color: CINZA });
+      desenhar(pagina, y, linha, negrito);
+      // O rótulo vai da margem até a primeira coluna com valor.
+      const ate = textos.findIndex((s, i) => i > 0 && Boolean(s));
+      const espaco = (ate > 0 ? inicios[ate] : margem + util) - margem - 2 * FOLGA;
+      pagina.drawText(caber(latino(textos[0] ?? ""), negrito, corpo, espaco), { x: margem + FOLGA, y: y + linha.altura - 12, size: corpo, font: negrito, color: CARVAO });
+      zebra = 0;
+      return;
+    }
     const linha = preparar(textos, normal, peloConteudo);
-    if (y - linha.altura < chao) novaPagina();
+    if (y - linha.altura - reservar(n) < chao) novaPagina();
     y -= linha.altura;
-    if (n % 2 === 1) pagina.drawRectangle({ x: margem, y, width: util, height: linha.altura, color: ZEBRA });
+    if (zebra % 2 === 1) pagina.drawRectangle({ x: margem, y, width: util, height: linha.altura, color: ZEBRA });
+    zebra += 1;
     desenhar(pagina, y, linha, normal);
   });
 

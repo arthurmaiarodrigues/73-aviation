@@ -1,7 +1,7 @@
 import type ExcelJS from "exceljs";
 import { PDFDocument } from "pdf-lib";
 
-import { tabelaEmPdf, type ColunaDoPdf } from "./tabela";
+import { tabelaEmPdf, type ColunaDoPdf, type EstiloDaLinha } from "./tabela";
 
 /**
  * Copiado do app da AMR Obras (lib/pdf/planilha.ts) em 01/12/2026.
@@ -105,7 +105,7 @@ function lerCelula(celula: ExcelJS.Cell): { texto: string; numero: boolean } {
 
 const emNegrito = (linha: ExcelJS.Row) => linha.font?.bold === true || linha.getCell(1).font?.bold === true;
 
-type Secao = { nome: string; colunas: ColunaDoPdf[]; linhas: string[][]; total?: string[] };
+type Secao = { nome: string; colunas: ColunaDoPdf[]; linhas: string[][]; total?: string[]; estilos: (EstiloDaLinha | null)[] };
 
 function lerAba(ws: ExcelJS.Worksheet, limite: number): Secao | null {
   const nColunas = ws.columnCount;
@@ -140,8 +140,16 @@ function lerAba(ws: ExcelJS.Worksheet, limite: number): Secao | null {
     return { titulo: temCabecalho ? todas[0][c].texto : "", peso: 1, alinhar: numerica ? "direita" : "esquerda" };
   });
 
+  // Linha em negrito no meio (73 Aviation): só a 1ª célula = título de grupo; com números = subtotal.
+  const primeira = temCabecalho ? 2 : 1;
+  const estilos = corpo.map((l, r): EstiloDaLinha | null => {
+    if (!emNegrito(ws.getRow(primeira + r))) return null;
+    return l.slice(1).some((c) => c.texto) ? "SUBTOTAL" : "GRUPO";
+  });
+
   return {
     nome: ws.name,
+    estilos,
     colunas,
     linhas: corpo.map((l) => usadas.map((c) => l[c].texto)),
     total: total ? usadas.map((c) => total[c].texto) : undefined,
@@ -160,10 +168,11 @@ export async function planilhaEmPdf(wb: ExcelJS.Workbook, titulo: string, rodape
     partes.push(
       await tabelaEmPdf({
         titulo: secoes.length > 1 ? `${titulo} — ${s.nome}` : titulo,
-        subtitulos: [...(opcoes.subtitulos ?? []), `${s.linhas.length} ${s.linhas.length === 1 ? "linha" : "linhas"}`],
+        subtitulos: [...(opcoes.subtitulos ?? []), ...(s.estilos.some(Boolean) ? [] : [`${s.linhas.length} ${s.linhas.length === 1 ? "linha" : "linhas"}`])],
         colunas: s.colunas,
         linhas: s.linhas,
         total: s.total,
+        estilos: s.estilos,
         rodape,
         larguras: "conteudo",
         folha: "auto",
