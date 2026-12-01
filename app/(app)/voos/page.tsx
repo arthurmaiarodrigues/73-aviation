@@ -4,13 +4,14 @@ import { Camera } from "lucide-react";
 
 import { exigirSessao } from "@/lib/perfil";
 import { aeronaveAtiva, listarAerodromos, listarSocios } from "@/lib/dados/cadastros";
-import { listarVoos, trecho, type FiltroVoos } from "@/lib/dados/voos";
+import { listarVoos, periodoDoFiltro, trecho, type FiltroVoos } from "@/lib/dados/voos";
 import { horas as fmtHoras, horimetro as fmtHorimetro, litros as fmtLitros, periodoVoo } from "@/lib/formato";
 import { NATUREZAS, ROTULO_NATUREZA } from "@/lib/tipos";
 import { Alerta } from "@/components/ui/alerta";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Filtros } from "@/components/filtros";
+import { ExportarVoos } from "./exportar-voos";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha, TabelaRodape } from "@/components/ui/tabela";
 
 export const metadata: Metadata = { title: "Voos" };
@@ -22,17 +23,22 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
 
   const filtro: FiltroVoos = {
     socio: busca.socio || undefined,
-    de: busca.de || undefined,
-    ate: busca.ate || undefined,
+    soPorConta: busca.conta === "1",
+    ...periodoDoFiltro({ mes: busca.mes, de: busca.de, ate: busca.ate }),
     natureza: busca.natureza || undefined,
     aerodromo: busca.aerodromo?.toUpperCase() || undefined,
     pendentes: busca.pendentes === "1",
+    comPartes: true,
   };
 
   const [voos, socios, aerodromos] = await Promise.all([listarVoos(aeronave.id, filtro), listarSocios(), listarAerodromos()]);
 
   const totalHoras = voos.reduce((s, v) => s + v.horas, 0);
-  const query = new URLSearchParams(Object.entries(busca).filter(([, v]) => v) as [string, string][]).toString();
+  // Um sócio escolhido: a coluna "Parte de FULANO" soma o mesmo que o Fechamento.
+  const doSocio = filtro.socio && filtro.socio !== "SOCIEDADE" ? (socios.find((s) => s.id === filtro.socio) ?? null) : null;
+  const totalParte = doSocio ? Math.round(voos.reduce((s, v) => s + (v.partes[doSocio.id] ?? 0), 0) * 10) / 10 : 0;
+  const porConta = doSocio ? Math.round(voos.filter((v) => v.socio_id === doSocio.id && v.divisao.length === 0).reduce((s, v) => s + (v.partes[doSocio.id] ?? 0), 0) * 10) / 10 : 0;
+  const colunas = doSocio ? 11 : 10;
 
   return (
     <div className="space-y-6">
@@ -41,19 +47,37 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
           <h1 className="text-2xl font-semibold">Voos</h1>
           <p className="text-sm text-marinho-300">
             {aeronave.matricula} · {voos.length} voo{voos.length === 1 ? "" : "s"} · {fmtHoras(totalHoras)}
+            {doSocio ? (
+              <>
+                {" "}
+                · <strong className="text-marinho dark:text-areia">parte de {doSocio.apelido}: {fmtHoras(totalParte)}</strong>
+              </>
+            ) : null}
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+          <ExportarVoos
+            socios={socios.map((s) => ({ valor: s.id, rotulo: s.apelido }))}
+            naturezas={NATUREZAS.map((n) => ({ valor: n, rotulo: ROTULO_NATUREZA[n] }))}
+            atual={{ socio: busca.socio, conta: busca.conta, mes: busca.mes, de: busca.mes ? undefined : busca.de, ate: busca.mes ? undefined : busca.ate, natureza: busca.natureza, aerodromo: busca.aerodromo, pendentes: busca.pendentes }}
+          />
         <Button asChild>
           <Link href="/voos/novo">
             <Camera /> Registrar voo
           </Link>
         </Button>
+        </div>
       </div>
+
+      {doSocio && !filtro.soPorConta && totalParte !== porConta ? (
+        <Alerta tom="info">
+          {doSocio.apelido}: {fmtHoras(porConta)} nos voos por conta dele + {fmtHoras(Math.round((totalParte - porConta) * 10) / 10)} da parte dele nos voos da sociedade, translados, voos de teste e voos divididos = <strong>{fmtHoras(totalParte)}</strong>, o mesmo que o Fechamento conta.
+        </Alerta>
+      ) : null}
 
       {busca.apagado && <Alerta tom="ok">Voo apagado.</Alerta>}
 
       <Filtros
-        hrefExportar={`/voos/exportar?${query}`}
         hrefLimpar="/voos"
         campos={[
           {
@@ -63,6 +87,14 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
             valor: busca.socio,
             opcoes: [{ valor: "SOCIEDADE", rotulo: "Sociedade" }, ...socios.map((s) => ({ valor: s.id, rotulo: s.apelido }))],
           },
+          {
+            nome: "conta",
+            rotulo: "Voos do sócio",
+            tipo: "select",
+            valor: busca.conta,
+            opcoes: [{ valor: "1", rotulo: "Só os por conta dele" }],
+          },
+          { nome: "mes", rotulo: "Mês", tipo: "month", valor: busca.mes },
           { nome: "de", rotulo: "De", tipo: "date", valor: busca.de },
           { nome: "ate", rotulo: "Até", tipo: "date", valor: busca.ate },
           { nome: "natureza", rotulo: "Natureza", tipo: "select", valor: busca.natureza, opcoes: NATUREZAS.map((n) => ({ valor: n, rotulo: ROTULO_NATUREZA[n] })) },
@@ -80,6 +112,7 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
             <Cabecalho numerico>Horím. inicial</Cabecalho>
             <Cabecalho numerico>Horím. final</Cabecalho>
             <Cabecalho numerico>Horas</Cabecalho>
+            {doSocio ? <Cabecalho numerico>Parte de {doSocio.apelido}</Cabecalho> : null}
             <Cabecalho numerico>Comb. ini.</Cabecalho>
             <Cabecalho numerico>Comb. fim</Cabecalho>
             <Cabecalho>Natureza</Cabecalho>
@@ -89,7 +122,7 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
         <TabelaCorpo>
           {voos.length === 0 && (
             <TabelaLinha>
-              <Celula colSpan={10} className="py-10 text-center text-marinho-300">
+              <Celula colSpan={colunas} className="py-10 text-center text-marinho-300">
                 Nenhum voo com esses filtros.
               </Celula>
             </TabelaLinha>
@@ -116,6 +149,7 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
                 <Celula numerico>{fmtHorimetro(v.horimetro_inicial)}</Celula>
                 <Celula numerico>{fmtHorimetro(v.horimetro_final)}</Celula>
                 <Celula numerico className="font-semibold">{fmtHoras(v.horas)}</Celula>
+                {doSocio ? <Celula numerico className="font-semibold text-laranja-700">{fmtHoras(v.partes[doSocio.id] ?? 0)}</Celula> : null}
                 <Celula numerico>{fmtLitros(v.combustivel_inicial_l)}</Celula>
                 <Celula numerico>{fmtLitros(v.combustivel_final_l)}</Celula>
                 <Celula className="whitespace-nowrap text-marinho-300">{ROTULO_NATUREZA[v.natureza]}</Celula>
@@ -131,6 +165,7 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
             <tr>
               <Celula colSpan={5}>Total</Celula>
               <Celula numerico>{fmtHoras(totalHoras)}</Celula>
+              {doSocio ? <Celula numerico className="text-laranja-700">{fmtHoras(totalParte)}</Celula> : null}
               <Celula colSpan={4} />
             </tr>
           </TabelaRodape>

@@ -14,6 +14,13 @@ export type VooLinha = {
   divisao: { socio_id: string | null; horas: number }[];
   /** A mesma divisão em horas deste voo (peso / soma × horas) — para mostrar. */
   divisaoHoras: { socio_id: string | null; horas: number }[];
+  /**
+   * A parte de cada sócio nas horas deste voo, como o Fechamento conta
+   * (v_voo_socio): voo de um sócio → tudo dele; voo da sociedade, translado e
+   * teste → dividido entre os sócios; voo dividido → pela divisão.
+   * Só vem de listarVoos.
+   */
+  partes: Record<string, number>;
   piloto: string | null;
   origem: string | null;
   destino: string | null;
@@ -42,7 +49,16 @@ export type VooLinha = {
 };
 
 export type FiltroVoos = {
+  /**
+   * Um sócio (id): os voos em que ele tem PARTE — os por conta dele, os da
+   * sociedade/translado/teste e os divididos com ele —, como no Fechamento.
+   * "SOCIEDADE": os voos por conta da sociedade.
+   */
   socio?: string;
+  /** Com um sócio: só os voos por conta dele (o filtro de antes de 01/12/2026). */
+  soPorConta?: boolean;
+  /** Traz a parte de cada sócio em cada voo (uma consulta a mais; a tela de Voos e a exportação pedem). */
+  comPartes?: boolean;
   de?: string;
   ate?: string;
   natureza?: string;
@@ -87,6 +103,7 @@ function mapear(v: LinhaBruta): VooLinha {
     socio_id: v.socio_id,
     socio: v.socios?.apelido ?? null,
     divisao: (v.voo_socios ?? []).map((d) => ({ socio_id: d.socio_id, horas: Number(d.horas) })).sort((a, b) => b.horas - a.horas),
+    partes: {},
     divisaoHoras: emHoras((v.voo_socios ?? []).map((d) => ({ socio_id: d.socio_id, horas: Number(d.horas) })), Number(v.horas ?? 0)),
     piloto: v.pilotos?.nome ?? null,
     origem: v.origem,
@@ -114,8 +131,42 @@ function mapear(v: LinhaBruta): VooLinha {
   };
 }
 
+/**
+ * Mês ("AAAA-MM") ou De/Até → o período do filtro. O mês, quando vem, manda.
+ */
+export function periodoDoFiltro(p: { mes?: string; de?: string; ate?: string }): { de?: string; ate?: string } {
+  if (p.mes && /^\d{4}-\d{2}$/.test(p.mes)) {
+    const [a, m] = p.mes.split("-").map(Number);
+    const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+    return { de: `${p.mes}-01`, ate: `${p.mes}-${String(ultimo).padStart(2, "0")}` };
+  }
+  return { de: p.de || undefined, ate: p.ate || undefined };
+}
+
+/** A parte de cada sócio em cada voo do período (v_voo_socio, de mil em mil linhas). */
+async function partesDosVoos(supabase: Awaited<ReturnType<typeof criarClienteServidor>>, aeronaveId: string, de?: string, ate?: string) {
+  const partes = new Map<string, Record<string, number>>();
+  for (let desde = 0; ; desde += 1000) {
+    let q = supabase.from("v_voo_socio").select("voo_id, socio_id, horas").eq("aeronave_id", aeronaveId).order("voo_id").order("socio_id").range(desde, desde + 999);
+    if (de) q = q.gte("data", de);
+    if (ate) q = q.lte("data", ate);
+    const { data, error } = await q;
+    if (error) throw new Error(`Partes dos voos: ${error.message}`);
+    for (const l of (data ?? []) as { voo_id: string; socio_id: string | null; horas: string | number }[]) {
+      if (!l.socio_id) continue;
+      const do_voo = partes.get(l.voo_id) ?? {};
+      do_voo[l.socio_id] = Math.round(((do_voo[l.socio_id] ?? 0) + Number(l.horas)) * 10) / 10;
+      partes.set(l.voo_id, do_voo);
+    }
+    if ((data ?? []).length < 1000) break;
+  }
+  return partes;
+}
+
 export async function listarVoos(aeronaveId: string, filtro: FiltroVoos = {}, limite = 500): Promise<VooLinha[]> {
   const supabase = await criarClienteServidor();
+  // Sócio com a parte dele: o filtro é feito depois de saber as partes, então a busca não pode cortar antes.
+  const pelaParte = Boolean(filtro.socio && filtro.socio !== "SOCIEDADE" && !filtro.soPorConta);
   let q = supabase
     .from("voos")
     .select(SELECT)
@@ -124,10 +175,10 @@ export async function listarVoos(aeronaveId: string, filtro: FiltroVoos = {}, li
     .order("data", { ascending: false })
     .order("horimetro_inicial", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false })
-    .limit(limite);
+    .limit(pelaParte ? Math.max(limite, 5000) : limite);
 
   if (filtro.socio === "SOCIEDADE") q = q.is("socio_id", null);
-  else if (filtro.socio) q = q.eq("socio_id", filtro.socio);
+  else if (filtro.socio && filtro.soPorConta) q = q.eq("socio_id", filtro.socio);
   if (filtro.de) q = q.gte("data", filtro.de);
   if (filtro.ate) q = q.lte("data", filtro.ate);
   if (filtro.natureza) q = q.eq("natureza", filtro.natureza);
@@ -136,7 +187,15 @@ export async function listarVoos(aeronaveId: string, filtro: FiltroVoos = {}, li
 
   const { data, error } = await q;
   if (error) throw new Error(`Voos: ${error.message}`);
-  return ((data ?? []) as unknown as LinhaBruta[]).map(mapear);
+  let voos = ((data ?? []) as unknown as LinhaBruta[]).map(mapear);
+  if (!filtro.comPartes && !pelaParte) return voos;
+  const partes = await partesDosVoos(supabase, aeronaveId, filtro.de, filtro.ate);
+  for (const v of voos) v.partes = partes.get(v.id) ?? {};
+  if (pelaParte) {
+    const s = filtro.socio as string;
+    voos = voos.filter((v) => v.socio_id === s || s in v.partes).slice(0, limite);
+  }
+  return voos;
 }
 
 export async function buscarVoo(id: string): Promise<VooLinha | null> {
