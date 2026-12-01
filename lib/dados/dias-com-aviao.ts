@@ -11,8 +11,8 @@ import type { VooLinha } from "@/lib/dados/voos";
  *   · o avião fica com o sócio do dia em que sai da base até o dia em que volta
  *     (voo de ida e volta num lançamento só: até `data_volta`);
  *   · voo que sai e volta no mesmo dia = 1 dia;
- *   · se o avião passa para outro sócio fora da base, o dia da troca conta para
- *     os dois;
+ *   · se o avião passa para outro sócio fora da base, a ida de quem entregou
+ *     termina no dia do último voo dele; troca no mesmo dia conta para os dois;
  *   · voo dividido conta o dia para cada sócio da divisão — e a viagem segue
  *     sendo de todos eles quando só um traz o avião de volta;
  *   · voo da sociedade, translado e voo de teste não contam para sócio nenhum
@@ -23,6 +23,18 @@ import type { VooLinha } from "@/lib/dados/voos";
  */
 
 const PARTE_COMUM = new Set(["SOCIEDADE", "TRANSLADO_MANUTENCAO", "VOO_TESTE"]);
+
+/**
+ * Onde o avião ficava antes da base atual (aeronaves.base_icao). Na sociedade
+ * anterior (planilhas de março a maio/2026, importadas em 01/12/2026) a base
+ * era o Fly Club (SWFH); o "translado base Teixeira" de 30/05/2026 trouxe o
+ * avião para SNTF. Sem isso, toda ida daquela época ficaria "fora da base".
+ */
+const BASES_ANTERIORES: { ate: string; icao: string }[] = [{ ate: "2026-05-29", icao: "SWFH" }];
+
+function baseEm(data: string, atual: string | null): string | null {
+  return BASES_ANTERIORES.find((b) => data <= b.ate)?.icao ?? atual;
+}
 
 export type Estadia = {
   /** Sócios com o avião; vazio = sociedade (translado, teste, uso comum). */
@@ -38,6 +50,8 @@ export type Estadia = {
 };
 
 function donos(v: VooLinha): string[] {
+  // Voo da sociedade, translado e teste não dão dia a ninguém, mesmo dividido (a entrega do avião em março/2026).
+  if (PARTE_COMUM.has(v.natureza)) return [];
   if (v.divisao.length > 0) return [...new Set(v.divisao.map((d) => d.socio_id).filter((s): s is string => Boolean(s)))].sort();
   if (!v.socio_id || PARTE_COMUM.has(v.natureza)) return [];
   return [v.socio_id];
@@ -53,7 +67,10 @@ export function estadiasDoAviao(voos: VooLinha[], base: string | null): Estadia[
       (a.hora_decolagem ?? "99").localeCompare(b.hora_decolagem ?? "99") ||
       (a.horimetro_inicial ?? Infinity) - (b.horimetro_inicial ?? Infinity),
   );
-  const naBase = (icao: string | null) => !icao || !base || icao === base;
+  const naBase = (icao: string | null, data: string) => {
+    const aqui = baseEm(data, base);
+    return !icao || !aqui || icao === aqui;
+  };
   const lista: Estadia[] = [];
   let atual: Estadia | null = null;
 
@@ -66,13 +83,15 @@ export function estadiasDoAviao(voos: VooLinha[], base: string | null): Estadia[
     const quem = donos(v);
     // Viagem dividida que um só deles traz de volta continua sendo dos dois.
     const continua = (e: Estadia) => mesmos(e.socios, quem) || (quem.length > 0 && quem.every((s) => e.socios.includes(s)));
-    if (atual && !continua(atual)) fechar(v.data, "PASSOU");
+    // Troca de mãos fora da base: a ida de quem entregou termina no dia do último voo dele (os dias do avião
+    // parado esperando o próximo não são de ninguém). No mesmo dia, o dia conta para os dois.
+    if (atual && !continua(atual)) fechar((atual as Estadia).ate, "PASSOU");
     if (!atual) atual = { socios: quem, de: v.data, ate: v.data, lugares: [], fim: "FORA", voos: [] };
     const e: Estadia = atual;
     e.voos.push({ id: v.id, data: v.data, donos: quem });
-    for (const l of [v.origem, ...v.escalas, v.destino]) if (l && !naBase(l) && !e.lugares.includes(l)) e.lugares.push(l);
+    for (const l of [v.origem, ...v.escalas, v.destino]) if (l && !naBase(l, v.data) && !e.lugares.includes(l)) e.lugares.push(l);
     e.ate = v.data_volta ?? v.data;
-    if (naBase(v.destino)) fechar(e.ate, "BASE");
+    if (naBase(v.destino, e.ate)) fechar(e.ate, "BASE");
   }
   if (atual) fechar((atual as Estadia).ate, "FORA");
   return lista;

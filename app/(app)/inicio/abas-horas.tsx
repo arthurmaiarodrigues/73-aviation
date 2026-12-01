@@ -1,4 +1,5 @@
 import { horasPorSocio, horasPorSocioNoMes, primeiroVoo } from "@/lib/dados/voos";
+import { listarSocios } from "@/lib/dados/cadastros";
 import { ciclosRevisao, listarPlano } from "@/lib/dados/manutencao";
 import { data as fmtData, hoje, mesPorExtenso, trimestreDe } from "@/lib/formato";
 import { HorasPorSocio, type AbaHoras } from "@/components/horas-por-socio";
@@ -25,11 +26,12 @@ export async function AbasHoras({
   meuSocioId: string | null;
 }) {
   const trimestre = trimestreDe(hoje());
-  const [horasMes, plano, ciclos, desdeQuando] = await Promise.all([
+  const [horasMes, plano, ciclos, desdeQuando, todosSocios] = await Promise.all([
     horasPorSocioNoMes(aeronaveId, mes),
     listarPlano(aeronaveId),
     ciclosRevisao(aeronaveId),
     primeiroVoo(aeronaveId),
+    listarSocios(),
   ]);
   const revisoes = plano.filter((p) => /^REVIS[ÃA]O \d+ ?H$/.test(p.descricao)).sort((a, b) => (a.intervalo_horas ?? 0) - (b.intervalo_horas ?? 0));
   const anteriores = revisoes.map((r) => ciclos.find((c) => c.plano_item_id === r.id)?.anterior ?? null);
@@ -42,8 +44,10 @@ export async function AbasHoras({
   const horasRevisoes = resto.slice(0, revisoes.length);
   const horasAnteriores = resto.slice(revisoes.length);
 
+  // Ex-sócio (o RODRIGO da sociedade anterior, mar–mai/2026) entra só onde tem horas — "Desde o início".
+  const exSocios = todosSocios.filter((s) => !socios.some((a) => a.id === s.id));
   const linhas = (h: { socio_id: string; horas: number; custo?: number }[], comCusto: boolean) =>
-    socios.map((s) => {
+    [...socios, ...exSocios.filter((s) => (h.find((l) => l.socio_id === s.id)?.horas ?? 0) > 0)].map((s) => {
       const x = h.find((l) => l.socio_id === s.id);
       return { socio_id: s.id, apelido: s.apelido, cor: s.cor, horas: x?.horas ?? 0, custo: comCusto && valores ? (x?.custo ?? 0) : null };
     });
