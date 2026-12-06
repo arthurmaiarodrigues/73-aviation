@@ -35,7 +35,7 @@ export type AtalhoExportar = { rotulo: string; de: string; ate: string };
 export type PeriodoExportar =
   | { modo: "intervalo"; rotulo?: string; de?: string; ate?: string; atalhos?: AtalhoExportar[] }
   | { modo: "mes"; mes?: string; opcional?: boolean }
-  | { modo: "meses"; mes?: string; ate?: string };
+  | { modo: "meses"; mes?: string; ate?: string; atalhos?: AtalhoExportar[] };
 
 type Props = {
   rota: string;
@@ -232,6 +232,27 @@ function Janela({ rota, titulo, descricao, periodo, campos = [], fixos = {}, aoF
                 <Input type="month" value={mesAte} onChange={(e) => setMesAte(e.target.value)} />
               </label>
               <p className="col-span-2 text-xs text-marinho-300">Deixe &quot;até&quot; em branco para um mês só.</p>
+              {periodo.atalhos?.length ? (
+                <div className="col-span-2 flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="text-marinho-300">Atalhos:</span>
+                  {periodo.atalhos.map((a) => {
+                    const marcado = mes === a.de.slice(0, 7) && (mesAte || mes) === a.ate.slice(0, 7);
+                    return (
+                      <button
+                        key={a.rotulo}
+                        type="button"
+                        onClick={() => {
+                          setMes(a.de.slice(0, 7));
+                          setMesAte(a.ate.slice(0, 7) === a.de.slice(0, 7) ? "" : a.ate.slice(0, 7));
+                        }}
+                        className={cn("rounded border px-2 py-1", marcado ? "border-laranja bg-laranja/10 font-semibold" : "border-marinho-100 hover:border-laranja dark:border-marinho-300")}
+                      >
+                        {a.rotulo}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
           ) : null}
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { atalhosDePeriodo } from "@/lib/dados/atalhos-periodo";
 import { Exportar } from "@/components/exportar";
 import Link from "next/link";
 
@@ -24,6 +25,7 @@ export default async function PaginaCombustivel({ searchParams }: { searchParams
   const rotulo = rotuloPeriodo(periodo);
   const usuario = await exigirSessao();
   const aeronave = await aeronaveAtiva();
+  const atalhos = await atalhosDePeriodo(aeronave.id);
   const lancar = podeLancar(usuario.perfil);
   if (!veDados(usuario.perfil)) return <CombustivelPiloto aeronaveId={aeronave.id} capacidade={aeronave.capacidade_combustivel_l} />;
   const mes = inicioDoMes(hoje());
@@ -73,7 +75,7 @@ export default async function PaginaCombustivel({ searchParams }: { searchParams
             rota="/combustivel/exportar"
             titulo="Exportar o combustível"
             descricao="Movimentos do tanque com o saldo e o uso de cada sócio por mês."
-            periodo={{ modo: "intervalo", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
+            periodo={{ modo: "intervalo", atalhos, de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
           />
           <Button asChild variant="fantasma">
             <Link href="/abastecimentos/novo">Abasteceu fora da base?</Link>

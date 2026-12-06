@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { atalhosDePeriodo } from "@/lib/dados/atalhos-periodo";
 import { Exportar } from "@/components/exportar";
 import { Paperclip } from "lucide-react";
 
 import { exigirValores } from "@/lib/perfil";
-import { listarSocios } from "@/lib/dados/cadastros";
+import { aeronaveAtiva, listarSocios } from "@/lib/dados/cadastros";
 import { listarAportes, saldoDoCaixa, urlDoComprovante } from "@/lib/dados/financeiro";
 import { data as fmtData, hoje, reais } from "@/lib/formato";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,6 +20,7 @@ export default async function PaginaAportes({ searchParams }: { searchParams: Pr
   const busca = await searchParams;
   const periodo = lerPeriodo(busca);
   const usuario = await exigirValores();
+  const atalhos = await atalhosDePeriodo((await aeronaveAtiva()).id, { revisoes: false });
   const [socios, todos, caixa] = await Promise.all([listarSocios({ somenteAtivos: true }), listarAportes(), saldoDoCaixa()]);
   const aportes = todos.filter((a) => noPeriodo(a.data, periodo) && (!busca.socio || a.socio_id === busca.socio));
   const rotulo = rotuloPeriodo(periodo);
@@ -70,7 +72,7 @@ export default async function PaginaAportes({ searchParams }: { searchParams: Pr
           rota="/aportes/exportar"
           titulo="Exportar os aportes"
           descricao="A lista dos aportes, o total por sócio e o caixa de hoje."
-          periodo={{ modo: "intervalo", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
+          periodo={{ modo: "intervalo", atalhos, de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
           campos={[{ nome: "socio", rotulo: "Sócio", tipo: "select", todos: "Todos os sócios", valor: busca.socio, opcoes: socios.map((s) => ({ valor: s.id, rotulo: s.apelido })) }]}
         />
       </div>

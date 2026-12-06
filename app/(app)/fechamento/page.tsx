@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { atalhosDePeriodo } from "@/lib/dados/atalhos-periodo";
 import { Exportar } from "@/components/exportar";
 import Link from "next/link";
 import { ArrowRight, Lock, Printer } from "lucide-react";
@@ -22,6 +23,7 @@ export default async function PaginaFechamento({ searchParams }: { searchParams:
   const busca = await searchParams;
   const usuario = await exigirValores();
   const aeronave = await aeronaveAtiva();
+  const atalhos = await atalhosDePeriodo(aeronave.id, { revisoes: false });
   const admin = usuario.perfil === "admin";
 
   const [meses, fechamentos] = await Promise.all([mesesComMovimento(aeronave.id), listarFechamentos(aeronave.id)]);
@@ -80,7 +82,7 @@ export default async function PaginaFechamento({ searchParams }: { searchParams:
             rota="/fechamento/exportar"
             titulo="Exportar o fechamento"
             descricao="Os lançamentos com a coluna de cada sócio, o resumo por sócio e o acerto sugerido."
-            periodo={{ modo: "meses", mes: mes.slice(0, 7), ate: periodo ? ate.slice(0, 7) : undefined }}
+            periodo={{ modo: "meses", atalhos, mes: mes.slice(0, 7), ate: periodo ? ate.slice(0, 7) : undefined }}
           />
           <Button asChild variant="fantasma">
             <Link href={`/fechamento/${mes.slice(0, 7)}/imprimir${periodo ? `?ate=${ate.slice(0, 7)}` : ""}`}>

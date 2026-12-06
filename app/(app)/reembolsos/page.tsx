@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { atalhosDePeriodo } from "@/lib/dados/atalhos-periodo";
 import { Exportar } from "@/components/exportar";
 import Link from "next/link";
 import { Printer } from "lucide-react";
@@ -25,6 +26,7 @@ export default async function PaginaReembolsos({ searchParams }: { searchParams:
   const sp = await searchParams;
   const usuario = await exigirSessao();
   const aeronave = await aeronaveAtiva();
+  const atalhos = await atalhosDePeriodo(aeronave.id);
   const piloto = usuario.perfil === "piloto";
   const recorte = usuario.perfil === "socio" && usuario.socioId ? { socioId: usuario.socioId, confirmados: true } : {};
   const filtro = { q: sp.q, de: sp.de, ate: sp.ate, socio: sp.socio, situacao: sp.situacao, categoria: sp.categoria };
@@ -122,7 +124,7 @@ export default async function PaginaReembolsos({ searchParams }: { searchParams:
           rota="/reembolsos/exportar"
           titulo="Exportar os reembolsos"
           descricao="Cada gasto com a parte de cada sócio e quem ainda falta pagar, e quanto cada sócio deve ao piloto."
-          periodo={{ modo: "intervalo", de: sp.de, ate: sp.ate }}
+          periodo={{ modo: "intervalo", atalhos, de: sp.de, ate: sp.ate }}
           campos={[
             { nome: "q", rotulo: "Buscar", tipo: "text", dica: "almoço, uber, cidade…", valor: sp.q },
             { nome: "socio", rotulo: "Por conta de", tipo: "select", todos: "Todos", valor: sp.socio, opcoes: [{ valor: "TODOS", rotulo: "Todos os sócios" }, ...socios.map((s) => ({ valor: s.id, rotulo: `Só ${s.apelido}` }))] },

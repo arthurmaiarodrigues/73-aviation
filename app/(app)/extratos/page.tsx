@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { atalhosDePeriodo } from "@/lib/dados/atalhos-periodo";
 import { Exportar } from "@/components/exportar";
 import Link from "next/link";
 
@@ -29,6 +30,7 @@ export default async function PaginaExtratos({ searchParams }: { searchParams: P
   const rotulo = rotuloPeriodo(periodo);
   const usuario = await exigirValores();
   const aeronave = await aeronaveAtiva();
+  const atalhos = await atalhosDePeriodo(aeronave.id);
   const [socios, saldos] = await Promise.all([listarSocios(), saldosDosSocios()]);
 
   const selecionado = socios.find((s) => s.id === busca.socio) ?? socios.find((s) => s.id === usuario.socioId) ?? socios[0];
@@ -87,7 +89,7 @@ export default async function PaginaExtratos({ searchParams }: { searchParams: P
               rota="/extratos/exportar"
               titulo="Exportar o extrato"
               descricao="Saldo antes do período, os lançamentos com o saldo correndo e o saldo no fim. Todos os sócios: um resumo e uma página por sócio."
-              periodo={{ modo: "intervalo", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
+              periodo={{ modo: "intervalo", atalhos, de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
               campos={[
                 {
                   nome: "socio",

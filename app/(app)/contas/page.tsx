@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { atalhosDePeriodo } from "@/lib/dados/atalhos-periodo";
 import { Exportar } from "@/components/exportar";
 import { FileText } from "lucide-react";
 
@@ -21,6 +22,7 @@ export default async function PaginaContas({ searchParams }: { searchParams: Pro
   const rotulo = rotuloPeriodo(periodo);
   const usuario = await exigirValores();
   const aeronave = await aeronaveAtiva();
+  const atalhos = await atalhosDePeriodo(aeronave.id, { revisoes: false });
   const [contas, fornecedores, categorias, socios] = await Promise.all([
     listarContas(aeronave.id),
     listarFornecedores(),
@@ -53,7 +55,7 @@ export default async function PaginaContas({ searchParams }: { searchParams: Pro
           rota="/contas/exportar"
           titulo="Exportar as contas a pagar"
           descricao="Vencimento, valor, situação, quem pagou, a nota ligada e o código de barras."
-          periodo={{ modo: "intervalo", rotulo: "Vencimento", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
+          periodo={{ modo: "intervalo", atalhos, rotulo: "Vencimento", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
           campos={[
             { nome: "situacao", rotulo: "Situação", tipo: "select", todos: "Em aberto e pagas", valor: busca.situacao, opcoes: [{ valor: "ABERTA", rotulo: "Só as em aberto" }, { valor: "PAGA", rotulo: "Só as pagas" }] },
           ]}

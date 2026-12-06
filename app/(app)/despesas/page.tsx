@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { atalhosDePeriodo } from "@/lib/dados/atalhos-periodo";
 import { Exportar } from "@/components/exportar";
 import Link from "next/link";
 import { Plus } from "lucide-react";
@@ -20,6 +21,7 @@ export default async function PaginaDespesas({ searchParams }: { searchParams: P
   const busca = await searchParams;
   await exigirValores();
   const aeronave = await aeronaveAtiva();
+  const atalhos = await atalhosDePeriodo(aeronave.id);
 
   const filtro: FiltroDespesas = {
     q: busca.q || undefined,
@@ -48,7 +50,7 @@ export default async function PaginaDespesas({ searchParams }: { searchParams: P
             rota="/despesas/exportar"
             titulo="Exportar as despesas"
             descricao="Uma linha por despesa, com a parte de cada sócio numa coluna."
-            periodo={{ modo: "intervalo", de: busca.de, ate: busca.ate }}
+            periodo={{ modo: "intervalo", atalhos, de: busca.de, ate: busca.ate }}
             campos={[
               { nome: "q", rotulo: "Buscar", tipo: "text", dica: "descrição, fornecedor, cidade…", valor: busca.q },
               { nome: "categoria", rotulo: "Categoria", tipo: "select", todos: "Todas", valor: busca.categoria, opcoes: categorias.map((c) => ({ valor: String(c.id), rotulo: c.nome })) },

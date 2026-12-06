@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { atalhosDePeriodo } from "@/lib/dados/atalhos-periodo";
 import { Exportar } from "@/components/exportar";
 import { NotebookPen } from "lucide-react";
 
@@ -27,6 +28,7 @@ export default async function PaginaAnotacoes({ searchParams }: { searchParams: 
   const rotulo = rotuloPeriodo(periodo);
   const usuario = await exigirSessao();
   const aeronave = await aeronaveAtiva();
+  const atalhos = await atalhosDePeriodo(aeronave.id);
   const anota = usuario.perfil === "admin" || usuario.perfil === "piloto";
   const [lista, horimetro] = await Promise.all([listarAnotacoes(aeronave.id), ultimoHorimetro(aeronave.id)]);
   const urls = await Promise.all(lista.map((a) => urlDaAnotacao(a.foto_path)));
@@ -45,7 +47,7 @@ export default async function PaginaAnotacoes({ searchParams }: { searchParams: 
             rota="/anotacoes/exportar"
             titulo="Exportar as anotações"
             descricao="As abertas (a lista para levar à oficina) saem sempre; o período corta o histórico das resolvidas."
-            periodo={{ modo: "intervalo", rotulo: "Resolvidas anotadas em", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
+            periodo={{ modo: "intervalo", atalhos, rotulo: "Resolvidas anotadas em", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
           />
         </div>
       </div>

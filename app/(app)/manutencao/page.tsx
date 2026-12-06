@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { atalhosDePeriodo } from "@/lib/dados/atalhos-periodo";
 import { Exportar } from "@/components/exportar";
 import Link from "next/link";
 import { Paperclip, Wrench } from "lucide-react";
@@ -29,6 +30,7 @@ export default async function PaginaManutencao({ searchParams }: { searchParams:
   const rotulo = rotuloPeriodo(periodo);
   const usuario = await exigirSessao();
   const aeronave = await aeronaveAtiva();
+  const atalhos = await atalhosDePeriodo(aeronave.id);
   const admin = usuario.perfil === "admin";
   const opera = admin || usuario.perfil === "piloto";
   const valores = veDados(usuario.perfil);
@@ -150,7 +152,7 @@ export default async function PaginaManutencao({ searchParams }: { searchParams:
               rota="/manutencao/exportar"
               titulo="Exportar a manutenção"
               descricao="O plano (o que vence e quando), as idas à oficina do período, os itens das notas e os documentos da aeronave."
-              periodo={{ modo: "intervalo", rotulo: "Idas à oficina", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
+              periodo={{ modo: "intervalo", atalhos, rotulo: "Idas à oficina", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
             />
           </div>
           <Filtros hrefLimpar="/manutencao" campos={camposPeriodo(periodo)} />
