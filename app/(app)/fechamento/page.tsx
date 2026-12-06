@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Lock, Printer } from "lucide-react";
+import { ArrowRight, Download, Lock, Printer } from "lucide-react";
 
 import { exigirValores } from "@/lib/perfil";
 import { aeronaveAtiva } from "@/lib/dados/cadastros";
@@ -14,6 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select } from "@/components/ui/select";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha, TabelaRodape } from "@/components/ui/tabela";
 import { FormularioFechar, FormularioReabrir } from "./formularios";
+import { BotaoPdf } from "@/components/botao-pdf";
 
 export const metadata: Metadata = { title: "Fechamento" };
 
@@ -52,7 +53,7 @@ export default async function PaginaFechamento({ searchParams }: { searchParams:
           <h1 className="text-2xl font-semibold">Fechamento</h1>
           <p className="text-sm text-marinho-300">Um mês ou um período (de … até). Resumo por sócio, acerto sugerido e PDF. Fechar congela rateios e fundo.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <form method="get" className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-marinho-300">de</span>
             <Select name="mes" defaultValue={mes.slice(0, 7)} className="w-44">
@@ -75,9 +76,15 @@ export default async function PaginaFechamento({ searchParams }: { searchParams:
               Ver
             </Button>
           </form>
+          <BotaoPdf href={`/fechamento/exportar?mes=${mes.slice(0, 7)}${periodo ? `&ate=${ate.slice(0, 7)}` : ""}`} />
           <Button asChild variant="secundario">
+            <a href={`/fechamento/exportar?mes=${mes.slice(0, 7)}${periodo ? `&ate=${ate.slice(0, 7)}` : ""}`} data-visor="nao">
+              <Download /> Excel
+            </a>
+          </Button>
+          <Button asChild variant="fantasma">
             <Link href={`/fechamento/${mes.slice(0, 7)}/imprimir${periodo ? `?ate=${ate.slice(0, 7)}` : ""}`}>
-              <Printer /> PDF
+              <Printer /> Imprimir
             </Link>
           </Button>
         </div>
