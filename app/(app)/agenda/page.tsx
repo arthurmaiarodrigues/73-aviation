@@ -25,6 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BotaoAcao } from "./botoes";
+import { BotaoPdf } from "@/components/botao-pdf";
 import { FormularioBloqueio, FormularioEditarReserva, FormularioIndisponivel, FormularioReserva } from "./formularios";
 
 export const metadata: Metadata = { title: "Agenda" };
@@ -74,7 +75,7 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
           <h1 className="text-2xl font-semibold">Agenda</h1>
           <p className="text-sm text-marinho-300">Cada sócio tem por mês uma semana (seg–qui) e um fim de semana (sex–dom), nas datas que quiser e por ordem de chegada. Usado o direito, a próxima reserva é pedido com o OK dos outros.</p>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <Button asChild variant="fantasma" size="icone">
             <Link href={`/agenda?mes=${mesAnterior(mes).slice(0, 7)}`} aria-label="Mês anterior">
               <ChevronLeft />
@@ -86,6 +87,12 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
               <ChevronRight />
             </Link>
           </Button>
+          <span className="ml-2 flex items-center gap-2">
+            <BotaoPdf href={`/agenda/exportar?mes=${mes.slice(0, 7)}`} />
+            <a href={`/agenda/exportar?mes=${mes.slice(0, 7)}`} data-visor="nao" className="text-sm font-semibold text-laranja-700 hover:underline">
+              Excel
+            </a>
+          </span>
         </div>
       </div>
 
