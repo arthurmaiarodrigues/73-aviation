@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { usuarioDaSessao } from "@/lib/perfil";
 import { aeronaveAtiva } from "@/lib/dados/cadastros";
 import { listarContas } from "@/lib/dados/contas";
+import { lerPeriodo, noPeriodo } from "@/lib/periodo";
 import { DATA_BR, MOEDA, adicionarTotal, formatarCabecalho, nomeArquivo } from "@/lib/dados/exportacao";
 import { veDados } from "@/lib/tipos";
 
@@ -12,12 +13,17 @@ export const runtime = "nodejs";
 const SITUACAO: Record<string, string> = { PAGA: "PAGA", VENCIDA: "VENCIDA", VENCE_EM_BREVE: "VENCE EM BREVE", ABERTA: "EM ABERTO" };
 
 /** As contas a pagar com o vencimento, a nota ligada e o pagamento. */
-export async function GET() {
+export async function GET(request: Request) {
+  const busca = new URL(request.url).searchParams;
+  const periodo = lerPeriodo({ de: busca.get("de") ?? undefined, ate: busca.get("ate") ?? undefined });
+  const situacao = busca.get("situacao");
   const { user, usuario } = await usuarioDaSessao();
   if (!user || !usuario?.ativo || !veDados(usuario.perfil)) return NextResponse.json({ erro: "Sem acesso." }, { status: 403 });
 
   const aeronave = await aeronaveAtiva();
-  const contas = await listarContas(aeronave.id);
+  const contas = (await listarContas(aeronave.id)).filter(
+    (c) => noPeriodo(c.vencimento, periodo) && (situacao === "ABERTA" ? !c.pago_em : situacao === "PAGA" ? Boolean(c.pago_em) : true),
+  );
 
   const wb = new ExcelJS.Workbook();
   wb.creator = "73 Aviation";

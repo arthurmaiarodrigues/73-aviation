@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BotoesAnotacao, FormularioAnotacao } from "./componentes";
+import { Filtros } from "@/components/filtros";
+import { camposPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
 
 export const metadata: Metadata = { title: "Anotações" };
 
@@ -19,14 +21,18 @@ const BADGE = { URGENTE: "erro", ATENCAO: "atencao", OBSERVACAO: "info" } as con
  * Anotações de problemas na aeronave: o piloto e o admin registram o que
  * viram (com foto); vira a lista para a próxima revisão. Sócios leem.
  */
-export default async function PaginaAnotacoes() {
+export default async function PaginaAnotacoes({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string }> }) {
+  const periodo = lerPeriodo(await searchParams);
+  const rotulo = rotuloPeriodo(periodo);
   const usuario = await exigirSessao();
   const aeronave = await aeronaveAtiva();
   const anota = usuario.perfil === "admin" || usuario.perfil === "piloto";
   const [lista, horimetro] = await Promise.all([listarAnotacoes(aeronave.id), ultimoHorimetro(aeronave.id)]);
   const urls = await Promise.all(lista.map((a) => urlDaAnotacao(a.foto_path)));
   const abertas = lista.filter((a) => !a.resolvida_em);
-  const resolvidas = lista.filter((a) => a.resolvida_em);
+  // As abertas são a lista da próxima revisão: aparecem sempre. O período corta o histórico (pela data da anotação).
+  const todasResolvidas = lista.filter((a) => a.resolvida_em);
+  const resolvidas = todasResolvidas.filter((a) => noPeriodo(a.data, periodo));
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -83,12 +89,16 @@ export default async function PaginaAnotacoes() {
         </CardContent>
       </Card>
 
-      {resolvidas.length > 0 && (
+      {todasResolvidas.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Resolvidas</CardTitle>
+            <CardTitle className="text-lg">
+              Resolvidas {rotulo && <span className="text-sm font-normal text-marinho-300">— anotadas {rotulo} ({resolvidas.length})</span>}
+            </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-3">
+            <Filtros hrefLimpar="/anotacoes" campos={camposPeriodo(periodo)} />
+            {resolvidas.length === 0 && <p className="text-sm text-marinho-300">Nenhuma anotação resolvida nesse período.</p>}
             <ul className="divide-y divide-marinho-100 text-sm dark:divide-marinho-300">
               {resolvidas.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">

@@ -8,7 +8,9 @@ import { data as fmtData, litros as fmtLitros, mesPorExtenso, reais } from "@/li
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha } from "@/components/ui/tabela";
+import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha, TabelaRodape } from "@/components/ui/tabela";
+import { Filtros } from "@/components/filtros";
+import { camposPeriodo, consultaPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
 
 export const metadata: Metadata = { title: "Extratos" };
 
@@ -20,15 +22,23 @@ const ROTULO_TIPO: Record<string, string> = {
   COMBUSTÍVEL: "Combustível",
 };
 
-export default async function PaginaExtratos({ searchParams }: { searchParams: Promise<{ socio?: string }> }) {
+export default async function PaginaExtratos({ searchParams }: { searchParams: Promise<{ socio?: string; de?: string; ate?: string }> }) {
   const busca = await searchParams;
+  const periodo = lerPeriodo(busca);
+  const rotulo = rotuloPeriodo(periodo);
   const usuario = await exigirValores();
   const aeronave = await aeronaveAtiva();
   const [socios, saldos] = await Promise.all([listarSocios(), saldosDosSocios()]);
 
   const selecionado = socios.find((s) => s.id === busca.socio) ?? socios.find((s) => s.id === usuario.socioId) ?? socios[0];
-  const [extrato, combustivel] = selecionado ? await Promise.all([extratoDoSocio(selecionado.id), combustivelPorSocio()]) : [[], []];
-  const combustivelDele = combustivel.filter((c) => c.socio_id === selecionado?.id);
+  const [completo, combustivel] = selecionado ? await Promise.all([extratoDoSocio(selecionado.id), combustivelPorSocio()]) : [[], []];
+  // Com período: as linhas dentro dele, o saldo que vinha de antes e o saldo no fim.
+  const extrato = completo.filter((l) => noPeriodo(l.data, periodo));
+  const anterior = periodo.de ? completo.filter((l) => l.data < periodo.de!).reduce((s, l) => s + (l.credito ?? 0) - (l.debito ?? 0), 0) : 0;
+  const creditos = extrato.reduce((s, l) => s + (l.credito ?? 0), 0);
+  const debitos = extrato.reduce((s, l) => s + (l.debito ?? 0), 0);
+  const mesDentro = (mes: string) => (!periodo.de || mes.slice(0, 7) >= periodo.de.slice(0, 7)) && (!periodo.ate || mes.slice(0, 7) <= periodo.ate.slice(0, 7));
+  const combustivelDele = combustivel.filter((c) => c.socio_id === selecionado?.id && mesDentro(c.mes));
 
   return (
     <div className="space-y-6">
@@ -44,7 +54,7 @@ export default async function PaginaExtratos({ searchParams }: { searchParams: P
         {saldos.map((s) => (
           <Link
             key={s.socio_id}
-            href={`/extratos?socio=${s.socio_id}`}
+            href={`/extratos?${consultaPeriodo(periodo, { socio: s.socio_id })}`}
             className={cn(
               "rounded-lg border p-4 transition-colors hover:border-laranja",
               s.socio_id === selecionado?.id ? "border-laranja bg-laranja-100/40 dark:bg-marinho-700" : "border-marinho-100 bg-areia-200 dark:border-marinho-300 dark:bg-marinho-700",
@@ -64,6 +74,28 @@ export default async function PaginaExtratos({ searchParams }: { searchParams: P
 
       {selecionado && (
         <>
+          <Filtros
+            hrefLimpar={`/extratos?socio=${selecionado.id}`}
+            campos={[
+              { nome: "socio", rotulo: "Sócio", tipo: "select", valor: selecionado.id, opcoes: socios.map((s) => ({ valor: s.id, rotulo: s.apelido })) },
+              ...camposPeriodo(periodo),
+            ]}
+          />
+          {rotulo && (
+            <div className="grid gap-3 sm:grid-cols-4">
+              {[
+                { t: "Saldo antes do período", v: anterior, cor: true },
+                { t: "Créditos no período", v: creditos, cor: false },
+                { t: "Débitos no período", v: -debitos, cor: false },
+                { t: `Saldo ${periodo.ate ? `em ${fmtData(periodo.ate)}` : "no fim do período"}`, v: anterior + creditos - debitos, cor: true },
+              ].map((c) => (
+                <div key={c.t} className="rounded-lg border border-marinho-100 p-3 dark:border-marinho-300">
+                  <p className="text-xs uppercase tracking-wide text-marinho-300">{c.t}</p>
+                  <p className={cn("text-lg font-semibold tabular", c.cor && (c.v < 0 ? "text-erro" : "text-ok"))}>{reais(c.v)}</p>
+                </div>
+              ))}
+            </div>
+          )}
           {combustivelDele.length > 0 && (
             <Card>
               <CardHeader>
@@ -121,7 +153,7 @@ export default async function PaginaExtratos({ searchParams }: { searchParams: P
               {extrato.length === 0 && (
                 <TabelaLinha>
                   <Celula colSpan={5} className="py-10 text-center text-marinho-300">
-                    Nenhum lançamento para {selecionado.apelido}.
+                    Nenhum lançamento para {selecionado.apelido}{rotulo ? ` ${rotulo}` : ""}.
                   </Celula>
                 </TabelaLinha>
               )}
@@ -143,6 +175,15 @@ export default async function PaginaExtratos({ searchParams }: { searchParams: P
                 </TabelaLinha>
               ))}
             </TabelaCorpo>
+            {rotulo && extrato.length > 0 && (
+              <TabelaRodape>
+                <tr>
+                  <Celula colSpan={3}>Total {rotulo}</Celula>
+                  <Celula numerico className="text-ok">{reais(creditos)}</Celula>
+                  <Celula numerico className="text-erro">{reais(debitos)}</Celula>
+                </tr>
+              </TabelaRodape>
+            )}
           </Tabela>
         </>
       )}

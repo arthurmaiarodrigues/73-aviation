@@ -10,6 +10,8 @@ import { listarVoos } from "@/lib/dados/voos";
 import { data as fmtData, hoje, inicioDoMes, litros as fmtLitros, mesPorExtenso, reais } from "@/lib/formato";
 import { veDados, podeLancar } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
+import { Filtros } from "@/components/filtros";
+import { camposPeriodo, consultaPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo, temPeriodo } from "@/lib/periodo";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha } from "@/components/ui/tabela";
@@ -17,15 +19,17 @@ import { BotaoApagarMovimento, FormularioTanque } from "./formulario-tanque";
 
 export const metadata: Metadata = { title: "Combustível" };
 
-export default async function PaginaCombustivel() {
+export default async function PaginaCombustivel({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string }> }) {
+  const periodo = lerPeriodo(await searchParams);
+  const rotulo = rotuloPeriodo(periodo);
   const usuario = await exigirSessao();
   const aeronave = await aeronaveAtiva();
   const lancar = podeLancar(usuario.perfil);
   if (!veDados(usuario.perfil)) return <CombustivelPiloto aeronaveId={aeronave.id} capacidade={aeronave.capacidade_combustivel_l} />;
   const mes = inicioDoMes(hoje());
-  const [saldo, movimentos, porSocio, socios, fornecedores, voos, fora] = await Promise.all([
+  const [saldo, todosMovimentos, porSocio, socios, fornecedores, voos, fora] = await Promise.all([
     saldoDoTanque(aeronave.id),
-    movimentosDoTanque(aeronave.id),
+    movimentosDoTanque(aeronave.id, temPeriodo(periodo) ? 5000 : 300),
     tanquePorSocio(aeronave.id),
     listarSocios({ somenteAtivos: true }),
     listarFornecedores(),
@@ -49,7 +53,13 @@ export default async function PaginaCombustivel() {
     };
   });
   const totalRetirado = uso.reduce((t, u) => t + u.totalLitros, 0);
-  const foraDaBase = fora.filter((a) => a.origem === "POSTO").slice(0, 8);
+  const movimentos = todosMovimentos.filter((m) => noPeriodo(m.data, periodo));
+  const foraDaBase = fora.filter((a) => a.origem === "POSTO" && noPeriodo(a.data, periodo)).slice(0, temPeriodo(periodo) ? 50 : 8);
+  const noPer = {
+    retirado: movimentos.filter((m) => m.tipo === "RETIRADA").reduce((t, m) => t + Math.abs(m.litros), 0),
+    comprado: movimentos.filter((m) => m.tipo === "COMPRA").reduce((t, m) => t + m.litros, 0),
+    valor: movimentos.filter((m) => m.tipo === "COMPRA").reduce((t, m) => t + (m.valor ?? 0), 0),
+  };
 
   return (
     <div className="space-y-8">
@@ -60,7 +70,7 @@ export default async function PaginaCombustivel() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="secundario">
-            <a href="/combustivel/exportar">
+            <a href={`/combustivel/exportar?${consultaPeriodo(periodo)}`}>
               <Download /> Excel
             </a>
           </Button>
@@ -157,8 +167,14 @@ export default async function PaginaCombustivel() {
       </div>
 
       {/* Movimentos */}
-      <div>
-        <h2 className="mb-2 text-lg font-semibold">Movimentos do tanque</h2>
+      <div className="space-y-3">
+        <h2 className="text-lg font-semibold">Movimentos do tanque</h2>
+        <Filtros hrefLimpar="/combustivel" campos={camposPeriodo(periodo)} />
+        {rotulo && (
+          <p className="text-sm text-marinho-300">
+            {rotulo}: {movimentos.length} movimento{movimentos.length === 1 ? "" : "s"} · {fmtLitros(noPer.retirado)} retirados · {fmtLitros(noPer.comprado)} comprados ({reais(noPer.valor)})
+          </p>
+        )}
         <Tabela>
           <TabelaCabecalho>
             <tr>
@@ -175,7 +191,7 @@ export default async function PaginaCombustivel() {
           <TabelaCorpo>
             {movimentos.length === 0 && (
               <TabelaLinha>
-                <Celula colSpan={8} className="text-marinho-300">Nenhum movimento ainda. Comece registrando a compra que encheu o tanque.</Celula>
+                <Celula colSpan={8} className="text-marinho-300">{rotulo ? "Nenhum movimento nesse período." : "Nenhum movimento ainda. Comece registrando a compra que encheu o tanque."}</Celula>
               </TabelaLinha>
             )}
             {movimentos.map((m) => (

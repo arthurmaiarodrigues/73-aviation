@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils";
 import { Alerta } from "@/components/ui/alerta";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Filtros } from "@/components/filtros";
+import { camposPeriodo, lerPeriodo, rotuloPeriodo, temPeriodo } from "@/lib/periodo";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha } from "@/components/ui/tabela";
 import { BotaoAcao, FormularioDocumento, FormularioItemPlano, FormularioManutencao } from "./componentes";
 
@@ -20,15 +22,17 @@ export const metadata: Metadata = { title: "Manutenção" };
 const BADGE: Record<Situacao, "ok" | "atencao" | "erro" | "neutro"> = { OK: "ok", AVISO: "atencao", VENCIDO: "erro", SEM_REGISTRO: "neutro" };
 const ROTULO_SITUACAO: Record<Situacao, string> = { OK: "em dia", AVISO: "perto", VENCIDO: "vencido", SEM_REGISTRO: "sem registro" };
 
-export default async function PaginaManutencao({ searchParams }: { searchParams: Promise<{ apagada?: string }> }) {
+export default async function PaginaManutencao({ searchParams }: { searchParams: Promise<{ apagada?: string; de?: string; ate?: string }> }) {
   const busca = await searchParams;
+  const periodo = lerPeriodo(busca);
+  const rotulo = rotuloPeriodo(periodo);
   const usuario = await exigirSessao();
   const aeronave = await aeronaveAtiva();
   const admin = usuario.perfil === "admin";
   const opera = admin || usuario.perfil === "piloto";
   const valores = veDados(usuario.perfil);
 
-  const [plano, manutencoes, documentos, fornecedores, socios, voos] = await Promise.all([
+  const [plano, todasManutencoes, documentos, fornecedores, socios, voos] = await Promise.all([
     listarPlano(aeronave.id),
     listarManutencoes(aeronave.id),
     listarDocumentos(aeronave.id),
@@ -36,6 +40,10 @@ export default async function PaginaManutencao({ searchParams }: { searchParams:
     listarSocios({ somenteAtivos: true }),
     listarVoos(aeronave.id, {}, 40),
   ]);
+  // Período: a ida à oficina que toca o intervalo (entrada até o fim do período, saída depois do começo).
+  const manutencoes = todasManutencoes.filter(
+    (m) => !temPeriodo(periodo) || ((!periodo.ate || m.data_inicio <= periodo.ate) && (!periodo.de || (m.data_fim ?? m.data_inicio) >= periodo.de)),
+  );
   const urlsDocs = await Promise.all(documentos.map((d) => urlDoDocumento(d.arquivo_path)));
 
   return (
@@ -136,6 +144,13 @@ export default async function PaginaManutencao({ searchParams }: { searchParams:
               </div>
             </details>
           )}
+          <Filtros hrefLimpar="/manutencao" campos={camposPeriodo(periodo)} />
+          {rotulo && (
+            <p className="text-sm text-marinho-300">
+              {manutencoes.length} manutenç{manutencoes.length === 1 ? "ão" : "ões"} {rotulo}
+              {valores ? ` · ${reais(manutencoes.reduce((s, m) => s + (m.total ?? 0), 0))}` : ""}
+            </p>
+          )}
           <Tabela>
             <TabelaCabecalho>
               <tr>
@@ -152,7 +167,7 @@ export default async function PaginaManutencao({ searchParams }: { searchParams:
               {manutencoes.length === 0 && (
                 <TabelaLinha>
                   <Celula colSpan={7} className="py-8 text-center text-marinho-300">
-                    Nenhuma manutenção registrada.
+                    {rotulo ? "Nenhuma manutenção nesse período." : "Nenhuma manutenção registrada."}
                   </Celula>
                 </TabelaLinha>
               )}

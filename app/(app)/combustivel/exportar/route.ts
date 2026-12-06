@@ -6,16 +6,22 @@ import { aeronaveAtiva } from "@/lib/dados/cadastros";
 import { ROTULO_MOVIMENTO, movimentosDoTanque, tanquePorSocio } from "@/lib/dados/tanque";
 import { DATA_BR, DECIMAL_1, MOEDA, adicionarTotal, cabecalhosXlsx, dataExcel, formatarCabecalho, nomeArquivo } from "@/lib/dados/exportacao";
 import { veDados } from "@/lib/tipos";
+import { lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
 
 export const runtime = "nodejs";
 
 /** Excel do tanque: movimentos com saldo e uso por sócio e mês. */
-export async function GET() {
+export async function GET(request: Request) {
+  const busca = new URL(request.url).searchParams;
+  const periodo = lerPeriodo({ de: busca.get("de") ?? undefined, ate: busca.get("ate") ?? undefined });
   const { user, usuario } = await usuarioDaSessao();
   if (!user || !usuario?.ativo || !veDados(usuario.perfil)) return NextResponse.json({ erro: "Sem acesso." }, { status: 401 });
 
   const aeronave = await aeronaveAtiva();
-  const [movimentos, porSocio] = await Promise.all([movimentosDoTanque(aeronave.id, 5000), tanquePorSocio(aeronave.id)]);
+  const [todos, porMes] = await Promise.all([movimentosDoTanque(aeronave.id, 5000), tanquePorSocio(aeronave.id)]);
+  // Com período: só os movimentos dentro dele; o uso por sócio vai pelos meses que ele toca.
+  const movimentos = todos.filter((m) => noPeriodo(m.data, periodo));
+  const porSocio = porMes.filter((l) => (!periodo.de || l.mes.slice(0, 7) >= periodo.de.slice(0, 7)) && (!periodo.ate || l.mes.slice(0, 7) <= periodo.ate.slice(0, 7)));
 
   const wb = new ExcelJS.Workbook();
   wb.creator = "73 Aviation";
@@ -64,5 +70,5 @@ export async function GET() {
   adicionarTotal(ws2, ["TOTAL", null, porSocio.reduce((s, l) => s + l.litros, 0), porSocio.reduce((s, l) => s + l.valor, 0)]);
 
   const buffer = await wb.xlsx.writeBuffer();
-  return new NextResponse(buffer as ArrayBuffer, { headers: cabecalhosXlsx(nomeArquivo("TANQUE PP-ZNM")) });
+  return new NextResponse(buffer as ArrayBuffer, { headers: cabecalhosXlsx(nomeArquivo(`TANQUE PP-ZNM${rotuloPeriodo(periodo) ? ` ${rotuloPeriodo(periodo)!.replace(/\//g, "-")}` : ""}`)) });
 }

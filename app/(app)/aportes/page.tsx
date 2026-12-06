@@ -6,15 +6,21 @@ import { listarSocios } from "@/lib/dados/cadastros";
 import { listarAportes, saldoDoCaixa, urlDoComprovante } from "@/lib/dados/financeiro";
 import { data as fmtData, hoje, reais } from "@/lib/formato";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Filtros } from "@/components/filtros";
+import { camposPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
 import { podeLancar } from "@/lib/tipos";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha, TabelaRodape } from "@/components/ui/tabela";
 import { BotaoApagarAporte, FormularioAporte } from "./formulario-aporte";
 
 export const metadata: Metadata = { title: "Aportes" };
 
-export default async function PaginaAportes() {
+export default async function PaginaAportes({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string; socio?: string }> }) {
+  const busca = await searchParams;
+  const periodo = lerPeriodo(busca);
   const usuario = await exigirValores();
-  const [socios, aportes, caixa] = await Promise.all([listarSocios({ somenteAtivos: true }), listarAportes(), saldoDoCaixa()]);
+  const [socios, todos, caixa] = await Promise.all([listarSocios({ somenteAtivos: true }), listarAportes(), saldoDoCaixa()]);
+  const aportes = todos.filter((a) => noPeriodo(a.data, periodo) && (!busca.socio || a.socio_id === busca.socio));
+  const rotulo = rotuloPeriodo(periodo);
   const urls = await Promise.all(aportes.map((a) => urlDoComprovante(a.comprovante_path)));
 
   const porSocio = socios.map((s) => ({ apelido: s.apelido, total: aportes.filter((a) => a.socio_id === s.id).reduce((t, a) => t + a.valor, 0) }));
@@ -31,7 +37,7 @@ export default async function PaginaAportes() {
         {porSocio.map((s) => (
           <Card key={s.apelido}>
             <CardHeader className="p-4">
-              <p className="text-xs uppercase tracking-wide text-marinho-300">{s.apelido}</p>
+              <p className="text-xs uppercase tracking-wide text-marinho-300">{s.apelido}{rotulo ? " · no período" : ""}</p>
               <CardTitle className="tabular text-lg">{reais(s.total)}</CardTitle>
             </CardHeader>
           </Card>
@@ -58,6 +64,15 @@ export default async function PaginaAportes() {
         </CardContent>
       </Card>
 
+      <Filtros
+        hrefLimpar="/aportes"
+        campos={[
+          ...camposPeriodo(periodo),
+          { nome: "socio", rotulo: "Sócio", tipo: "select", valor: busca.socio, opcoes: socios.map((s) => ({ valor: s.id, rotulo: s.apelido })) },
+        ]}
+      />
+      {rotulo && <p className="-mt-6 text-sm text-marinho-300">Aportes {rotulo}: {aportes.length} · {reais(total)}</p>}
+
       <Tabela>
         <TabelaCabecalho>
           <tr>
@@ -72,7 +87,7 @@ export default async function PaginaAportes() {
           {aportes.length === 0 && (
             <TabelaLinha>
               <Celula colSpan={5} className="py-10 text-center text-marinho-300">
-                Nenhum aporte ainda.
+                {rotulo || busca.socio ? "Nenhum aporte com esse filtro." : "Nenhum aporte ainda."}
               </Celula>
             </TabelaLinha>
           )}

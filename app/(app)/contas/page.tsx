@@ -7,12 +7,17 @@ import { aeronaveAtiva, listarCategorias, listarFornecedores, listarSocios } fro
 import { listarContas } from "@/lib/dados/contas";
 import { hoje, reais } from "@/lib/formato";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Filtros } from "@/components/filtros";
+import { camposPeriodo, consultaPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
 import { FormularioConta } from "./formulario-conta";
 import { TabelaContas } from "./tabela-contas";
 
 export const metadata: Metadata = { title: "Contas a pagar" };
 
-export default async function PaginaContas() {
+export default async function PaginaContas({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string; situacao?: string }> }) {
+  const busca = await searchParams;
+  const periodo = lerPeriodo(busca);
+  const rotulo = rotuloPeriodo(periodo);
   const usuario = await exigirValores();
   const aeronave = await aeronaveAtiva();
   const [contas, fornecedores, categorias, socios] = await Promise.all([
@@ -28,6 +33,11 @@ export default async function PaginaContas() {
   const logo = abertas.filter((c) => c.situacao === "VENCE_EM_BREVE");
   const semNota = abertas.filter((c) => !c.despesa_id);
   const soma = (lista: typeof contas) => lista.reduce((s, c) => s + c.valor, 0);
+  // A tabela segue o filtro (período pelo VENCIMENTO); os cartões de cima olham tudo.
+  const filtradas = contas.filter(
+    (c) => noPeriodo(c.vencimento, periodo) && (busca.situacao === "ABERTA" ? !c.pago_em : busca.situacao === "PAGA" ? Boolean(c.pago_em) : true),
+  );
+  const filtrando = Boolean(rotulo || busca.situacao);
 
   return (
     <div className="space-y-8">
@@ -38,7 +48,7 @@ export default async function PaginaContas() {
             Boletos e vencimentos. Não entra em rateio nem no extrato: o custo vem da nota lançada em Despesas, e aqui você liga uma coisa na outra. Clique no nome da conta para editar.
           </p>
         </div>
-        <a href="/contas/exportar" className="rounded border border-marinho-300 px-3 py-2 text-sm font-semibold hover:border-laranja">
+        <a href={`/contas/exportar?${consultaPeriodo(periodo, { situacao: busca.situacao })}`} className="rounded border border-marinho-300 px-3 py-2 text-sm font-semibold hover:border-laranja">
           Exportar Excel
         </a>
       </div>
@@ -91,8 +101,22 @@ export default async function PaginaContas() {
       </Card>
       )}
 
+      <Filtros
+        hrefLimpar="/contas"
+        campos={[
+          { ...camposPeriodo(periodo)[0], rotulo: "Vence de" },
+          { ...camposPeriodo(periodo)[1], rotulo: "Vence até" },
+          { nome: "situacao", rotulo: "Situação", tipo: "select", valor: busca.situacao, opcoes: [{ valor: "ABERTA", rotulo: "Em aberto" }, { valor: "PAGA", rotulo: "Pagas" }] },
+        ]}
+      />
+      {filtrando && (
+        <p className="-mt-6 text-sm text-marinho-300">
+          {filtradas.length} conta{filtradas.length === 1 ? "" : "s"}{rotulo ? ` com vencimento ${rotulo}` : ""} · {reais(soma(filtradas))}
+        </p>
+      )}
+
       <TabelaContas
-        contas={contas}
+        contas={filtradas}
         socios={socios.map((s) => ({ id: s.id, apelido: s.apelido }))}
         admin={usuario.perfil === "admin"}
         lancar={lancar}
