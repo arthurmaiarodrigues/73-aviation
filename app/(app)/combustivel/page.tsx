@@ -172,7 +172,7 @@ export default async function PaginaCombustivel({ searchParams }: { searchParams
       {/* Movimentos */}
       <div className="space-y-3">
         <h2 className="text-lg font-semibold">Movimentos do tanque</h2>
-        <Filtros hrefLimpar="/combustivel" campos={camposPeriodo(periodo)} />
+        <Filtros atalhos={atalhos} hrefLimpar="/combustivel" campos={camposPeriodo(periodo)} />
         {rotulo && (
           <p className="text-sm text-marinho-300">
             {rotulo}: {movimentos.length} movimento{movimentos.length === 1 ? "" : "s"} · {fmtLitros(noPer.retirado)} retirados · {fmtLitros(noPer.comprado)} comprados ({reais(noPer.valor)})

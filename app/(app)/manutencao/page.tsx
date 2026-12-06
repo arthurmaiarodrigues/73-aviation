@@ -155,7 +155,7 @@ export default async function PaginaManutencao({ searchParams }: { searchParams:
               periodo={{ modo: "intervalo", atalhos, rotulo: "Idas à oficina", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
             />
           </div>
-          <Filtros hrefLimpar="/manutencao" campos={camposPeriodo(periodo)} />
+          <Filtros atalhos={atalhos} hrefLimpar="/manutencao" campos={camposPeriodo(periodo)} />
           {rotulo && (
             <p className="text-sm text-marinho-300">
               {manutencoes.length} manutenç{manutencoes.length === 1 ? "ão" : "ões"} {rotulo}

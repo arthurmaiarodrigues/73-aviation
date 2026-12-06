@@ -108,7 +108,7 @@ export default async function PaginaAnotacoes({ searchParams }: { searchParams: 
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Filtros hrefLimpar="/anotacoes" campos={camposPeriodo(periodo)} />
+            <Filtros atalhos={atalhos} hrefLimpar="/anotacoes" campos={camposPeriodo(periodo)} />
             {resolvidas.length === 0 && <p className="text-sm text-marinho-300">Nenhuma anotação resolvida nesse período.</p>}
             <ul className="divide-y divide-marinho-100 text-sm dark:divide-marinho-300">
               {resolvidas.map((a) => (

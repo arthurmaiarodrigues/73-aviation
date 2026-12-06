@@ -110,7 +110,7 @@ export default async function PaginaContas({ searchParams }: { searchParams: Pro
       </Card>
       )}
 
-      <Filtros
+      <Filtros atalhos={atalhos}
         hrefLimpar="/contas"
         campos={[
           { ...camposPeriodo(periodo)[0], rotulo: "Vence de" },

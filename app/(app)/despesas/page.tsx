@@ -69,7 +69,7 @@ export default async function PaginaDespesas({ searchParams }: { searchParams: P
 
       {busca.apagada && <Alerta tom="ok">Despesa apagada.</Alerta>}
 
-      <Filtros
+      <Filtros atalhos={atalhos}
         hrefLimpar="/despesas"
         campos={[
           { nome: "q", rotulo: "Buscar", tipo: "text", valor: busca.q, dica: "descrição, fornecedor, cidade…" },

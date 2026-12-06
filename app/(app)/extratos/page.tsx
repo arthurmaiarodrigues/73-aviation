@@ -77,7 +77,7 @@ export default async function PaginaExtratos({ searchParams }: { searchParams: P
 
       {selecionado && (
         <>
-          <Filtros
+          <Filtros atalhos={atalhos}
             hrefLimpar={`/extratos?socio=${selecionado.id}`}
             campos={[
               { nome: "socio", rotulo: "Sócio", tipo: "select", valor: selecionado.id, opcoes: socios.map((s) => ({ valor: s.id, rotulo: s.apelido })) },

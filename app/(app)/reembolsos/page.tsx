@@ -133,7 +133,7 @@ export default async function PaginaReembolsos({ searchParams }: { searchParams:
           ]}
         />
       </div>
-      <Filtros
+      <Filtros atalhos={atalhos}
         hrefLimpar="/reembolsos"
         campos={[
           { nome: "q", rotulo: "Buscar", tipo: "text", valor: sp.q, dica: "almoço, uber, cidade…" },

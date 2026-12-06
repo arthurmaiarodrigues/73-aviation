@@ -82,7 +82,7 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
 
       {busca.apagado && <Alerta tom="ok">Voo apagado.</Alerta>}
 
-      <Filtros
+      <Filtros atalhos={atalhos}
         hrefLimpar="/voos"
         campos={[
           {

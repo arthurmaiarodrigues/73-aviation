@@ -76,7 +76,7 @@ export default async function PaginaAportes({ searchParams }: { searchParams: Pr
           campos={[{ nome: "socio", rotulo: "Sócio", tipo: "select", todos: "Todos os sócios", valor: busca.socio, opcoes: socios.map((s) => ({ valor: s.id, rotulo: s.apelido })) }]}
         />
       </div>
-      <Filtros
+      <Filtros atalhos={atalhos}
         hrefLimpar="/aportes"
         campos={[
           ...camposPeriodo(periodo),

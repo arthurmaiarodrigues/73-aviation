@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { BotaoPdf } from "@/components/botao-pdf";
+import { AtalhosDoFiltro, type AtalhoDoFiltro } from "@/components/atalhos-do-filtro";
 
 export type OpcaoFiltro = { valor: string; rotulo: string };
 
@@ -14,7 +15,10 @@ export type CampoFiltro =
   | { nome: string; rotulo: string; tipo: "date" | "month" | "text"; valor?: string; dica?: string };
 
 /** Barra de filtros GET: a URL é o estado — dá para mandar o link por WhatsApp. */
-export function Filtros({ campos, hrefExportar, hrefLimpar }: { campos: CampoFiltro[]; hrefExportar?: string; hrefLimpar: string }) {
+/** `atalhos`: Trimestre, Ano, ciclos das revisões — preenchem o De/Até (campos `de` e `ate`) e filtram. */
+export function Filtros({ campos, hrefExportar, hrefLimpar, atalhos = [] }: { campos: CampoFiltro[]; hrefExportar?: string; hrefLimpar: string; atalhos?: AtalhoDoFiltro[] }) {
+  const valor = (nome: string) => campos.find((c) => c.nome === nome)?.valor;
+  const comDatas = campos.some((c) => c.nome === "de") && campos.some((c) => c.nome === "ate");
   return (
     <form method="get" className="flex flex-wrap items-end gap-3 rounded-lg border border-marinho-100 bg-areia-200 p-4 dark:border-marinho-300 dark:bg-marinho-700">
       {campos.map((c) => (
@@ -54,6 +58,7 @@ export function Filtros({ campos, hrefExportar, hrefLimpar }: { campos: CampoFil
           </>
         )}
       </div>
+      {comDatas && atalhos.length > 0 ? <AtalhosDoFiltro atalhos={atalhos} de={valor("de")} ate={valor("ate")} /> : null}
     </form>
   );
 }
