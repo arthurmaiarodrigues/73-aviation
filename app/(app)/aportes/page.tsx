@@ -7,7 +7,7 @@ import { listarAportes, saldoDoCaixa, urlDoComprovante } from "@/lib/dados/finan
 import { data as fmtData, hoje, reais } from "@/lib/formato";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Filtros } from "@/components/filtros";
-import { camposPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
+import { camposPeriodo, consultaPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
 import { podeLancar } from "@/lib/tipos";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha, TabelaRodape } from "@/components/ui/tabela";
 import { BotaoApagarAporte, FormularioAporte } from "./formulario-aporte";
@@ -66,6 +66,7 @@ export default async function PaginaAportes({ searchParams }: { searchParams: Pr
 
       <Filtros
         hrefLimpar="/aportes"
+        hrefExportar={`/aportes/exportar?${consultaPeriodo(periodo, { socio: busca.socio })}`}
         campos={[
           ...camposPeriodo(periodo),
           { nome: "socio", rotulo: "Sócio", tipo: "select", valor: busca.socio, opcoes: socios.map((s) => ({ valor: s.id, rotulo: s.apelido })) },

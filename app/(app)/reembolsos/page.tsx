@@ -118,6 +118,7 @@ export default async function PaginaReembolsos({ searchParams }: { searchParams:
 
       <Filtros
         hrefLimpar="/reembolsos"
+        hrefExportar={`/reembolsos/exportar?${new URLSearchParams(Object.entries(filtro).filter((e): e is [string, string] => Boolean(e[1]))).toString()}`}
         campos={[
           { nome: "q", rotulo: "Buscar", tipo: "text", valor: sp.q, dica: "almoço, uber, cidade…" },
           { nome: "de", rotulo: "De", tipo: "date", valor: sp.de },

@@ -13,6 +13,7 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { FormularioAcao } from "@/components/formulario-acao";
 import { BotoesPiloto } from "./botoes-piloto";
+import { BotoesExportar } from "@/components/botao-pdf";
 import { salvarAerodromo, salvarAeronave, salvarFornecedor, salvarPiloto, salvarSocio, salvarUsuario } from "./acoes";
 
 export const metadata: Metadata = { title: "Cadastros" };
@@ -40,6 +41,7 @@ export default async function PaginaCadastros() {
         <p className="mt-1 text-sm text-marinho-300">
           {admin ? "Aeronave, sócios, usuários, pilotos, fornecedores e aeródromos." : "Só o administrador altera sócios e aeronave. Você pode cadastrar fornecedor e aeródromo."}
         </p>
+        <BotoesExportar href="/cadastros/exportar" className="mt-3" />
       </div>
 
       {/* Aeronave */}

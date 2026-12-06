@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FileText, Loader2 } from "lucide-react";
+import { Download, FileText, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { baixarPdf } from "@/lib/baixar-pdf";
@@ -12,6 +12,20 @@ import { baixarPdf } from "@/lib/baixar-pdf";
  * os filtros e o período da tela vão junto e saem escritos no cabeçalho do
  * papel. Baixa sem sair da tela; recusa ou "páginas demais" aparecem embaixo.
  */
+/** Excel e PDF juntos, para os cabeçalhos das telas que não têm barra de filtros. */
+export function BotoesExportar({ href, className }: { href: string; className?: string }) {
+  return (
+    <span className={`inline-flex flex-wrap items-center gap-2 ${className ?? ""}`}>
+      <Button asChild variant="secundario">
+        <a href={href} data-visor="nao">
+          <Download aria-hidden /> Excel
+        </a>
+      </Button>
+      <BotaoPdf href={href} />
+    </span>
+  );
+}
+
 export function BotaoPdf({ href, rotulo = "PDF" }: { href: string; rotulo?: string }) {
   const [gerando, setGerando] = useState(false);
   const [aviso, setAviso] = useState<{ texto: string; podeInsistir: boolean } | null>(null);
