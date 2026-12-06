@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/components/exportar";
 import Link from "next/link";
 import { PiggyBank } from "lucide-react";
 
@@ -11,7 +12,6 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha } from "@/components/ui/tabela";
-import { BotoesExportar } from "@/components/botao-pdf";
 import { BotaoApagarValor, FormularioFundo } from "./formulario-fundo";
 
 export const metadata: Metadata = { title: "Fundo de reserva" };
@@ -41,7 +41,9 @@ export default async function PaginaFundo() {
       <div>
         <h1 className="text-2xl font-semibold">Fundo de reserva</h1>
         <p className="text-sm text-marinho-300">Cada hora voada deixa um valor guardado para as revisões grandes (motor, hélice). Sai só quando uma manutenção é paga pelo fundo.</p>
-        <BotoesExportar href="/fundo/exportar" className="mt-3" />
+        <div className="mt-3">
+          <Exportar rota="/fundo/exportar" titulo="Exportar o fundo de reserva" descricao="Provisões por mês com a coluna de cada sócio, as saídas e o histórico do valor por hora." />
+        </div>
         {valorAtual <= 0 && (
           <p className="mt-2 rounded-md border border-atencao bg-atencao/10 px-3 py-2 text-sm">
             Fundo zerado: nenhuma hora está sendo cobrada. Quando os sócios decidirem o valor, lance abaixo o R$/h e o mês a partir do qual vale — os meses abertos

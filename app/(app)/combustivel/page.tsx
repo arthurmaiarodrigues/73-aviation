@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/components/exportar";
 import Link from "next/link";
-import { BotaoPdf } from "@/components/botao-pdf";
-import { Download } from "lucide-react";
 
 import { exigirSessao } from "@/lib/perfil";
 import { aeronaveAtiva, listarFornecedores, listarSocios } from "@/lib/dados/cadastros";
@@ -12,7 +11,7 @@ import { data as fmtData, hoje, inicioDoMes, litros as fmtLitros, mesPorExtenso,
 import { veDados, podeLancar } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 import { Filtros } from "@/components/filtros";
-import { camposPeriodo, consultaPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo, temPeriodo } from "@/lib/periodo";
+import { camposPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo, temPeriodo } from "@/lib/periodo";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha } from "@/components/ui/tabela";
@@ -70,12 +69,12 @@ export default async function PaginaCombustivel({ searchParams }: { searchParams
           <p className="mt-1 text-sm text-marinho-300">Tanque do hangar: as retiradas registram o uso de cada sócio; a próxima compra de combustível é dividida na proporção desse uso.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="secundario">
-            <a href={`/combustivel/exportar?${consultaPeriodo(periodo)}`} data-visor="nao">
-              <Download /> Excel
-            </a>
-          </Button>
-          <BotaoPdf href={`/combustivel/exportar?${consultaPeriodo(periodo)}`} />
+          <Exportar
+            rota="/combustivel/exportar"
+            titulo="Exportar o combustível"
+            descricao="Movimentos do tanque com o saldo e o uso de cada sócio por mês."
+            periodo={{ modo: "intervalo", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
+          />
           <Button asChild variant="fantasma">
             <Link href="/abastecimentos/novo">Abasteceu fora da base?</Link>
           </Button>

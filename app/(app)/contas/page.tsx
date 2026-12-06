@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/components/exportar";
 import { FileText } from "lucide-react";
-import { BotaoPdf } from "@/components/botao-pdf";
 
 import { exigirValores } from "@/lib/perfil";
 import { podeLancar } from "@/lib/tipos";
@@ -9,7 +9,7 @@ import { listarContas } from "@/lib/dados/contas";
 import { hoje, reais } from "@/lib/formato";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Filtros } from "@/components/filtros";
-import { camposPeriodo, consultaPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
+import { camposPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
 import { FormularioConta } from "./formulario-conta";
 import { TabelaContas } from "./tabela-contas";
 
@@ -49,12 +49,15 @@ export default async function PaginaContas({ searchParams }: { searchParams: Pro
             Boletos e vencimentos. Não entra em rateio nem no extrato: o custo vem da nota lançada em Despesas, e aqui você liga uma coisa na outra. Clique no nome da conta para editar.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <a href={`/contas/exportar?${consultaPeriodo(periodo, { situacao: busca.situacao })}`} data-visor="nao" className="rounded border border-marinho-300 px-3 py-2 text-sm font-semibold hover:border-laranja">
-            Exportar Excel
-          </a>
-          <BotaoPdf href={`/contas/exportar?${consultaPeriodo(periodo, { situacao: busca.situacao })}`} />
-        </div>
+        <Exportar
+          rota="/contas/exportar"
+          titulo="Exportar as contas a pagar"
+          descricao="Vencimento, valor, situação, quem pagou, a nota ligada e o código de barras."
+          periodo={{ modo: "intervalo", rotulo: "Vencimento", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
+          campos={[
+            { nome: "situacao", rotulo: "Situação", tipo: "select", todos: "Em aberto e pagas", valor: busca.situacao, opcoes: [{ valor: "ABERTA", rotulo: "Só as em aberto" }, { valor: "PAGA", rotulo: "Só as pagas" }] },
+          ]}
+        />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-4">

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/components/exportar";
 import Link from "next/link";
-import { ArrowRight, Download, Lock, Printer } from "lucide-react";
+import { ArrowRight, Lock, Printer } from "lucide-react";
 
 import { exigirValores } from "@/lib/perfil";
 import { aeronaveAtiva } from "@/lib/dados/cadastros";
@@ -14,7 +15,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select } from "@/components/ui/select";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha, TabelaRodape } from "@/components/ui/tabela";
 import { FormularioFechar, FormularioReabrir } from "./formularios";
-import { BotaoPdf } from "@/components/botao-pdf";
 
 export const metadata: Metadata = { title: "Fechamento" };
 
@@ -76,12 +76,12 @@ export default async function PaginaFechamento({ searchParams }: { searchParams:
               Ver
             </Button>
           </form>
-          <BotaoPdf href={`/fechamento/exportar?mes=${mes.slice(0, 7)}${periodo ? `&ate=${ate.slice(0, 7)}` : ""}`} />
-          <Button asChild variant="secundario">
-            <a href={`/fechamento/exportar?mes=${mes.slice(0, 7)}${periodo ? `&ate=${ate.slice(0, 7)}` : ""}`} data-visor="nao">
-              <Download /> Excel
-            </a>
-          </Button>
+          <Exportar
+            rota="/fechamento/exportar"
+            titulo="Exportar o fechamento"
+            descricao="Os lançamentos com a coluna de cada sócio, o resumo por sócio e o acerto sugerido."
+            periodo={{ modo: "meses", mes: mes.slice(0, 7), ate: periodo ? ate.slice(0, 7) : undefined }}
+          />
           <Button asChild variant="fantasma">
             <Link href={`/fechamento/${mes.slice(0, 7)}/imprimir${periodo ? `?ate=${ate.slice(0, 7)}` : ""}`}>
               <Printer /> Imprimir

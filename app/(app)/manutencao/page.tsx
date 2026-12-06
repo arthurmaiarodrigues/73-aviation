@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/components/exportar";
 import Link from "next/link";
 import { Paperclip, Wrench } from "lucide-react";
 
@@ -13,7 +14,7 @@ import { Alerta } from "@/components/ui/alerta";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Filtros } from "@/components/filtros";
-import { camposPeriodo, consultaPeriodo, lerPeriodo, rotuloPeriodo, temPeriodo } from "@/lib/periodo";
+import { camposPeriodo, lerPeriodo, rotuloPeriodo, temPeriodo } from "@/lib/periodo";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha } from "@/components/ui/tabela";
 import { BotaoAcao, FormularioDocumento, FormularioItemPlano, FormularioManutencao } from "./componentes";
 
@@ -144,7 +145,15 @@ export default async function PaginaManutencao({ searchParams }: { searchParams:
               </div>
             </details>
           )}
-          <Filtros hrefLimpar="/manutencao" hrefExportar={`/manutencao/exportar?${consultaPeriodo(periodo)}`} campos={camposPeriodo(periodo)} />
+          <div className="flex justify-end">
+            <Exportar
+              rota="/manutencao/exportar"
+              titulo="Exportar a manutenção"
+              descricao="O plano (o que vence e quando), as idas à oficina do período, os itens das notas e os documentos da aeronave."
+              periodo={{ modo: "intervalo", rotulo: "Idas à oficina", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
+            />
+          </div>
+          <Filtros hrefLimpar="/manutencao" campos={camposPeriodo(periodo)} />
           {rotulo && (
             <p className="text-sm text-marinho-300">
               {manutencoes.length} manutenç{manutencoes.length === 1 ? "ão" : "ões"} {rotulo}

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/components/exportar";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -15,7 +16,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha, TabelaRodape } from "@/components/ui/tabela";
 import { BotaoAcao, BotaoApagarManutencao, FormularioConcluir, FormularioItemManutencao, FormularioManutencao } from "../componentes";
 import { LeitorNotaOficina } from "../nota-oficina";
-import { BotaoPdf } from "@/components/botao-pdf";
 
 export const metadata: Metadata = { title: "Manutenção" };
 
@@ -88,11 +88,12 @@ export default async function PaginaManutencaoFicha({ params, searchParams }: { 
                   {valores && (
                     <>
                       {" · "}
-                      <a href={`/manutencao/${m.id}/exportar`} data-visor="nao" className="text-laranja-700 hover:underline">
-                        Excel
-                      </a>
-                      {" "}
-                      <BotaoPdf href={`/manutencao/${m.id}/exportar`} />
+                      <Exportar
+                        rota={`/manutencao/${m.id}/exportar`}
+                        titulo="Exportar a nota da oficina"
+                        descricao="Cada item da nota com a parte de cada sócio e as horas do ciclo usadas nos itens por uso."
+                        variante="fantasma"
+                      />
                     </>
                   )}
                 </>

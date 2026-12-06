@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/components/exportar";
 import { Paperclip } from "lucide-react";
 
 import { exigirValores } from "@/lib/perfil";
@@ -7,7 +8,7 @@ import { listarAportes, saldoDoCaixa, urlDoComprovante } from "@/lib/dados/finan
 import { data as fmtData, hoje, reais } from "@/lib/formato";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Filtros } from "@/components/filtros";
-import { camposPeriodo, consultaPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
+import { camposPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
 import { podeLancar } from "@/lib/tipos";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha, TabelaRodape } from "@/components/ui/tabela";
 import { BotaoApagarAporte, FormularioAporte } from "./formulario-aporte";
@@ -64,9 +65,17 @@ export default async function PaginaAportes({ searchParams }: { searchParams: Pr
         </CardContent>
       </Card>
 
+      <div className="-mb-4 flex justify-end">
+        <Exportar
+          rota="/aportes/exportar"
+          titulo="Exportar os aportes"
+          descricao="A lista dos aportes, o total por sócio e o caixa de hoje."
+          periodo={{ modo: "intervalo", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
+          campos={[{ nome: "socio", rotulo: "Sócio", tipo: "select", todos: "Todos os sócios", valor: busca.socio, opcoes: socios.map((s) => ({ valor: s.id, rotulo: s.apelido })) }]}
+        />
+      </div>
       <Filtros
         hrefLimpar="/aportes"
-        hrefExportar={`/aportes/exportar?${consultaPeriodo(periodo, { socio: busca.socio })}`}
         campos={[
           ...camposPeriodo(periodo),
           { nome: "socio", rotulo: "Sócio", tipo: "select", valor: busca.socio, opcoes: socios.map((s) => ({ valor: s.id, rotulo: s.apelido })) },

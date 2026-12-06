@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/components/exportar";
 import Link from "next/link";
 import { Landmark } from "lucide-react";
 
@@ -11,7 +12,6 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha } from "@/components/ui/tabela";
-import { BotoesExportar } from "@/components/botao-pdf";
 import { AcoesLinha, BotaoDesfazer, FormularioImportar } from "./componentes";
 
 export const metadata: Metadata = { title: "Conciliação" };
@@ -43,7 +43,28 @@ export default async function PaginaConciliacao({ searchParams }: { searchParams
           <Landmark className="size-6" /> Conciliação bancária
         </h1>
         <p className="mt-1 text-sm text-marinho-300">Cada linha do extrato casa com uma despesa paga pelo caixa ou um aporte. O que sobrar vira despesa nova, aporte novo ou é ignorado (tarifa).</p>
-        <BotoesExportar href={`/conciliacao/exportar?ver=${busca.ver ?? "pendentes"}${busca.mes ? `&mes=${busca.mes}` : ""}`} className="mt-3" />
+        <div className="mt-3">
+          <Exportar
+            rota="/conciliacao/exportar"
+            titulo="Exportar a conciliação"
+            descricao="As linhas do extrato do banco com o que cada uma casou, e o resumo por mês."
+            periodo={{ modo: "mes", mes: busca.mes, opcional: true }}
+            campos={[
+              {
+                nome: "ver",
+                rotulo: "Quais linhas",
+                tipo: "select",
+                valor: busca.ver ?? "pendentes",
+                opcoes: [
+                  { valor: "pendentes", rotulo: "Pendentes" },
+                  { valor: "conciliadas", rotulo: "Conciliadas" },
+                  { valor: "ignoradas", rotulo: "Ignoradas" },
+                  { valor: "todas", rotulo: "Todas" },
+                ],
+              },
+            ]}
+          />
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-4">

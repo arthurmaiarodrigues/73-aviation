@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/components/exportar";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 
@@ -32,7 +33,6 @@ export default async function PaginaDespesas({ searchParams }: { searchParams: P
 
   const [despesas, socios, categorias] = await Promise.all([listarDespesas(aeronave.id, filtro), listarSocios(), listarCategorias()]);
   const total = despesas.reduce((s, d) => s + d.valor, 0);
-  const query = new URLSearchParams(Object.entries(busca).filter(([, v]) => v) as [string, string][]).toString();
 
   return (
     <div className="space-y-6">
@@ -43,17 +43,31 @@ export default async function PaginaDespesas({ searchParams }: { searchParams: P
             {despesas.length} lançamento{despesas.length === 1 ? "" : "s"} · {reais(total)}
           </p>
         </div>
-        <Button asChild>
-          <Link href="/despesas/nova">
-            <Plus /> Nova despesa
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Exportar
+            rota="/despesas/exportar"
+            titulo="Exportar as despesas"
+            descricao="Uma linha por despesa, com a parte de cada sócio numa coluna."
+            periodo={{ modo: "intervalo", de: busca.de, ate: busca.ate }}
+            campos={[
+              { nome: "q", rotulo: "Buscar", tipo: "text", dica: "descrição, fornecedor, cidade…", valor: busca.q },
+              { nome: "categoria", rotulo: "Categoria", tipo: "select", todos: "Todas", valor: busca.categoria, opcoes: categorias.map((c) => ({ valor: String(c.id), rotulo: c.nome })) },
+              { nome: "socio", rotulo: "Pagou / direto a", tipo: "select", todos: "Todos", valor: busca.socio, opcoes: [{ valor: "CAIXA", rotulo: "Caixa" }, ...socios.map((s) => ({ valor: s.id, rotulo: s.apelido }))] },
+              { nome: "criterio", rotulo: "Rateio", tipo: "select", todos: "Todos", valor: busca.criterio, opcoes: CRITERIOS.map((c) => ({ valor: c, rotulo: ROTULO_CRITERIO[c] })) },
+              { nome: "status", rotulo: "Situação", tipo: "select", todos: "Todas", valor: busca.status, opcoes: [{ valor: "PENDENTE", rotulo: "Pendente" }, { valor: "APROVADA", rotulo: "Aprovada" }, { valor: "RATEADA", rotulo: "Rateada" }] },
+            ]}
+          />
+          <Button asChild>
+            <Link href="/despesas/nova">
+              <Plus /> Nova despesa
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {busca.apagada && <Alerta tom="ok">Despesa apagada.</Alerta>}
 
       <Filtros
-        hrefExportar={`/despesas/exportar?${query}`}
         hrefLimpar="/despesas"
         campos={[
           { nome: "q", rotulo: "Buscar", tipo: "text", valor: busca.q, dica: "descrição, fornecedor, cidade…" },

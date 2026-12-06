@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/components/exportar";
 import { NotebookPen } from "lucide-react";
 
 import { exigirSessao } from "@/lib/perfil";
@@ -11,8 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BotoesAnotacao, FormularioAnotacao } from "./componentes";
 import { Filtros } from "@/components/filtros";
-import { BotoesExportar } from "@/components/botao-pdf";
-import { camposPeriodo, consultaPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
+import { camposPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
 
 export const metadata: Metadata = { title: "Anotações" };
 
@@ -40,7 +40,14 @@ export default async function PaginaAnotacoes({ searchParams }: { searchParams: 
       <div>
         <h1 className="text-2xl font-semibold">Anotações da aeronave</h1>
         <p className="mt-1 text-sm text-marinho-300">Problemas e observações para a próxima revisão. Urgente avisa os sócios na hora.</p>
-        <BotoesExportar href={`/anotacoes/exportar?${consultaPeriodo(periodo)}`} className="mt-3" />
+        <div className="mt-3">
+          <Exportar
+            rota="/anotacoes/exportar"
+            titulo="Exportar as anotações"
+            descricao="As abertas (a lista para levar à oficina) saem sempre; o período corta o histórico das resolvidas."
+            periodo={{ modo: "intervalo", rotulo: "Resolvidas anotadas em", de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
+          />
+        </div>
       </div>
 
       {anota && (

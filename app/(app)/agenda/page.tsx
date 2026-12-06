@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/components/exportar";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Lock, ScrollText } from "lucide-react";
 
@@ -25,7 +26,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BotaoAcao } from "./botoes";
-import { BotaoPdf } from "@/components/botao-pdf";
 import { FormularioBloqueio, FormularioEditarReserva, FormularioIndisponivel, FormularioReserva } from "./formularios";
 
 export const metadata: Metadata = { title: "Agenda" };
@@ -87,11 +87,13 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
               <ChevronRight />
             </Link>
           </Button>
-          <span className="ml-2 flex items-center gap-2">
-            <BotaoPdf href={`/agenda/exportar?mes=${mes.slice(0, 7)}`} />
-            <a href={`/agenda/exportar?mes=${mes.slice(0, 7)}`} data-visor="nao" className="text-sm font-semibold text-laranja-700 hover:underline">
-              Excel
-            </a>
+          <span className="ml-2">
+            <Exportar
+              rota="/agenda/exportar"
+              titulo="Exportar a agenda"
+              descricao="Dia a dia (quem está com o avião), as reservas, o direito do mês de cada sócio e as indisponibilidades."
+              periodo={{ modo: "mes", mes: mes.slice(0, 7) }}
+            />
           </span>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/components/exportar";
 import Link from "next/link";
 import { Printer } from "lucide-react";
 
@@ -116,9 +117,22 @@ export default async function PaginaReembolsos({ searchParams }: { searchParams:
         />
       )}
 
+      <div className="-mb-4 flex justify-end">
+        <Exportar
+          rota="/reembolsos/exportar"
+          titulo="Exportar os reembolsos"
+          descricao="Cada gasto com a parte de cada sócio e quem ainda falta pagar, e quanto cada sócio deve ao piloto."
+          periodo={{ modo: "intervalo", de: sp.de, ate: sp.ate }}
+          campos={[
+            { nome: "q", rotulo: "Buscar", tipo: "text", dica: "almoço, uber, cidade…", valor: sp.q },
+            { nome: "socio", rotulo: "Por conta de", tipo: "select", todos: "Todos", valor: sp.socio, opcoes: [{ valor: "TODOS", rotulo: "Todos os sócios" }, ...socios.map((s) => ({ valor: s.id, rotulo: `Só ${s.apelido}` }))] },
+            { nome: "situacao", rotulo: "Situação", tipo: "select", todos: "Todas", valor: sp.situacao, opcoes: [{ valor: "A_PAGAR", rotulo: "A pagar" }, { valor: "PAGO", rotulo: "Pago" }] },
+            { nome: "categoria", rotulo: "Categoria", tipo: "select", todos: "Todas", valor: sp.categoria, opcoes: categorias.map((c) => ({ valor: String(c.id), rotulo: c.nome })) },
+          ]}
+        />
+      </div>
       <Filtros
         hrefLimpar="/reembolsos"
-        hrefExportar={`/reembolsos/exportar?${new URLSearchParams(Object.entries(filtro).filter((e): e is [string, string] => Boolean(e[1]))).toString()}`}
         campos={[
           { nome: "q", rotulo: "Buscar", tipo: "text", valor: sp.q, dica: "almoço, uber, cidade…" },
           { nome: "de", rotulo: "De", tipo: "date", valor: sp.de },
