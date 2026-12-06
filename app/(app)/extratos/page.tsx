@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha, TabelaRodape } from "@/components/ui/tabela";
 import { Filtros } from "@/components/filtros";
+import { BotaoPdf } from "@/components/botao-pdf";
 import { camposPeriodo, consultaPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
 
 export const metadata: Metadata = { title: "Extratos" };
@@ -76,11 +77,19 @@ export default async function PaginaExtratos({ searchParams }: { searchParams: P
         <>
           <Filtros
             hrefLimpar={`/extratos?socio=${selecionado.id}`}
+            hrefExportar={`/extratos/exportar?${consultaPeriodo(periodo, { socio: selecionado.id })}`}
             campos={[
               { nome: "socio", rotulo: "Sócio", tipo: "select", valor: selecionado.id, opcoes: socios.map((s) => ({ valor: s.id, rotulo: s.apelido })) },
               ...camposPeriodo(periodo),
             ]}
           />
+          <div className="-mt-3 flex flex-wrap items-center justify-end gap-2 text-sm text-marinho-300">
+            Todos os sócios de uma vez{rotulo ? ` (${rotulo})` : ""}:
+            <a href={`/extratos/exportar?${consultaPeriodo(periodo, { socio: "TODOS" })}`} data-visor="nao" className="font-semibold text-laranja-700 hover:underline">
+              Excel
+            </a>
+            <BotaoPdf href={`/extratos/exportar?${consultaPeriodo(periodo, { socio: "TODOS" })}`} rotulo="PDF de todos os sócios" />
+          </div>
           {rotulo && (
             <div className="grid gap-3 sm:grid-cols-4">
               {[
