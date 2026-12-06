@@ -1,6 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { Loader2 } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,6 +22,8 @@ export type AbaHoras = {
   linhas: LinhaHoras[];
   /** Ciclo da última revisão feita (só nas abas de revisão). */
   anterior?: { subtitulo: string; linhas: LinhaHoras[] } | null;
+  /** Aba "Período": as datas aparecem para escolher (o valor é o que está na tela agora). */
+  periodo?: { de: string; ate: string };
 };
 
 export type LinhaHoras = { socio_id: string; apelido: string; cor: string; horas: number; custo: number | null };
@@ -26,8 +33,8 @@ export type LinhaHoras = { socio_id: string; apelido: string; cor: string; horas
  * revisão (desde a última execução do item do plano). Os dados vêm prontos
  * do servidor; aqui só se troca a aba.
  */
-export function HorasPorSocio({ abas, meuSocioId }: { abas: AbaHoras[]; meuSocioId: string | null }) {
-  const [ativa, setAtiva] = useState(abas[0]?.chave);
+export function HorasPorSocio({ abas, meuSocioId, inicial }: { abas: AbaHoras[]; meuSocioId: string | null; inicial?: string }) {
+  const [ativa, setAtiva] = useState(inicial ?? abas[0]?.chave);
   const aba = abas.find((a) => a.chave === ativa) ?? abas[0];
   if (!aba) return null;
   const total = aba.linhas.reduce((s, l) => s + l.horas, 0);
@@ -60,6 +67,7 @@ export function HorasPorSocio({ abas, meuSocioId }: { abas: AbaHoras[]; meuSocio
           {aba.meta !== null && <span className="text-sm font-normal text-marinho-300"> de {fmtHoras(aba.meta)}</span>}
         </p>
       </div>
+      {aba.periodo && <EscolherPeriodo key={`${aba.periodo.de}-${aba.periodo.ate}`} de={aba.periodo.de} ate={aba.periodo.ate} />}
       <div className="grid gap-3 sm:grid-cols-4">
         {aba.linhas.map((l) => {
           const pct = total > 0 ? (l.horas / total) * 100 : 0;
@@ -85,6 +93,37 @@ export function HorasPorSocio({ abas, meuSocioId }: { abas: AbaHoras[]; meuSocio
       </div>
       {aba.anterior && <CicloAnterior subtitulo={aba.anterior.subtitulo} linhas={aba.anterior.linhas} />}
     </div>
+  );
+}
+
+/** De … até: recalcula as horas no servidor sem sair do lugar na tela. */
+function EscolherPeriodo({ de: deInicial, ate: ateInicial }: { de: string; ate: string }) {
+  const router = useRouter();
+  const [de, setDe] = useState(deInicial);
+  const [ate, setAte] = useState(ateInicial);
+  const [pendente, iniciar] = useTransition();
+  return (
+    <form
+      className="mb-3 flex flex-wrap items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!de || !ate) return;
+        iniciar(() => router.push(`/inicio?horas_de=${de}&horas_ate=${ate}`, { scroll: false }));
+      }}
+    >
+      <label className="space-y-1 text-xs text-marinho-300">
+        <span className="block">De</span>
+        <Input type="date" value={de} onChange={(e) => setDe(e.target.value)} required className="h-10 w-auto" />
+      </label>
+      <label className="space-y-1 text-xs text-marinho-300">
+        <span className="block">Até</span>
+        <Input type="date" value={ate} onChange={(e) => setAte(e.target.value)} required className="h-10 w-auto" />
+      </label>
+      <Button type="submit" disabled={pendente}>
+        {pendente && <Loader2 className="animate-spin" />}
+        Ver
+      </Button>
+    </form>
   );
 }
 

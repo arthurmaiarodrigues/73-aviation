@@ -17,6 +17,7 @@ export async function AbasHoras({
   mes,
   valores,
   meuSocioId,
+  periodo,
 }: {
   aeronaveId: string;
   socios: Socio[];
@@ -24,6 +25,8 @@ export async function AbasHoras({
   /** piloto não vê custo */
   valores: boolean;
   meuSocioId: string | null;
+  /** Aba "Período": datas escolhidas pelo usuário (vêm da URL). */
+  periodo: { de: string; ate: string } | null;
 }) {
   const trimestre = trimestreDe(hoje());
   const [horasMes, plano, ciclos, desdeQuando, todosSocios] = await Promise.all([
@@ -35,7 +38,8 @@ export async function AbasHoras({
   ]);
   const revisoes = plano.filter((p) => /^REVIS[ÃA]O \d+ ?H$/.test(p.descricao)).sort((a, b) => (a.intervalo_horas ?? 0) - (b.intervalo_horas ?? 0));
   const anteriores = revisoes.map((r) => ciclos.find((c) => c.plano_item_id === r.id)?.anterior ?? null);
-  const [horasTrimestre, horasTotais, ...resto] = await Promise.all([
+  const [horasPeriodo, horasTrimestre, horasTotais, ...resto] = await Promise.all([
+    periodo ? horasPorSocio(aeronaveId, periodo.de, periodo.ate) : Promise.resolve([]),
     horasPorSocio(aeronaveId, trimestre.inicio, trimestre.fim),
     horasPorSocio(aeronaveId, "2000-01-01", "2099-12-31"),
     ...revisoes.map((r) => horasPorSocio(aeronaveId, r.ultima_data ?? "2000-01-01", "2099-12-31")),
@@ -62,6 +66,14 @@ export async function AbasHoras({
       meta: null,
       linhas: linhas(horasTotais, false),
     },
+    {
+      chave: "periodo",
+      rotulo: "Período",
+      subtitulo: periodo ? `voos de ${fmtData(periodo.de)} a ${fmtData(periodo.ate)}` : "escolha as datas e toque em Ver",
+      meta: null,
+      linhas: linhas(horasPeriodo, false),
+      periodo: periodo ?? { de: `${mes.slice(0, 7)}-01`, ate: hoje() },
+    },
     ...revisoes.map((r, i) => ({
       chave: r.id,
       rotulo: r.descricao.replace("REVISÃO", "Revisão").replace(/(\d+) ?H$/, "$1 h"),
@@ -77,7 +89,7 @@ export async function AbasHoras({
     })),
   ];
 
-  return <HorasPorSocio abas={abas} meuSocioId={meuSocioId} />;
+  return <HorasPorSocio abas={abas} meuSocioId={meuSocioId} inicial={periodo ? "periodo" : undefined} />;
 }
 
 /** Espaço reservado enquanto as contas rodam — a tela não “pula”. */

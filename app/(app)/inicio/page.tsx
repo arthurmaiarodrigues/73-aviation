@@ -28,8 +28,13 @@ import { AtivarAvisos } from "@/components/ativar-avisos";
 
 export const metadata: Metadata = { title: "Início" };
 
-export default async function PaginaInicio({ searchParams }: { searchParams: Promise<{ "sem-acesso"?: string }> }) {
+export default async function PaginaInicio({ searchParams }: { searchParams: Promise<{ "sem-acesso"?: string; horas_de?: string; horas_ate?: string }> }) {
   const busca = await searchParams;
+  // Aba "Período" das horas: datas escolhidas na tela (AAAA-MM-DD).
+  const dataValida = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
+  const horasDe = dataValida(busca.horas_de);
+  const horasAte = dataValida(busca.horas_ate);
+  const periodoHoras = horasDe && horasAte ? (horasDe <= horasAte ? { de: horasDe, ate: horasAte } : { de: horasAte, ate: horasDe }) : null;
   const usuario = await exigirSessao();
   const aeronave = await aeronaveAtiva();
   const mes = inicioDoMes(hoje());
@@ -367,6 +372,7 @@ export default async function PaginaInicio({ searchParams }: { searchParams: Pro
             mes={mes}
             valores={valores}
             meuSocioId={usuario.socioId ?? null}
+            periodo={periodoHoras}
           />
         </Suspense>
       )}
