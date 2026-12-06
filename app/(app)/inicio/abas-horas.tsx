@@ -1,5 +1,6 @@
 import { horasPorSocio, horasPorSocioNoMes, primeiroVoo } from "@/lib/dados/voos";
 import { listarSocios } from "@/lib/dados/cadastros";
+import { atalhosDePeriodo } from "@/lib/dados/atalhos-periodo";
 import { ciclosRevisao, listarPlano } from "@/lib/dados/manutencao";
 import { data as fmtData, hoje, mesPorExtenso, trimestreDe } from "@/lib/formato";
 import { HorasPorSocio, type AbaHoras } from "@/components/horas-por-socio";
@@ -29,12 +30,13 @@ export async function AbasHoras({
   periodo: { de: string; ate: string } | null;
 }) {
   const trimestre = trimestreDe(hoje());
-  const [horasMes, plano, ciclos, desdeQuando, todosSocios] = await Promise.all([
+  const [horasMes, plano, ciclos, desdeQuando, todosSocios, atalhos] = await Promise.all([
     horasPorSocioNoMes(aeronaveId, mes),
     listarPlano(aeronaveId),
     ciclosRevisao(aeronaveId),
     primeiroVoo(aeronaveId),
     listarSocios(),
+    atalhosDePeriodo(aeronaveId),
   ]);
   const revisoes = plano.filter((p) => /^REVIS[ÃA]O \d+ ?H$/.test(p.descricao)).sort((a, b) => (a.intervalo_horas ?? 0) - (b.intervalo_horas ?? 0));
   const anteriores = revisoes.map((r) => ciclos.find((c) => c.plano_item_id === r.id)?.anterior ?? null);
@@ -73,6 +75,7 @@ export async function AbasHoras({
       meta: null,
       linhas: linhas(horasPeriodo, false),
       periodo: periodo ?? { de: `${mes.slice(0, 7)}-01`, ate: hoje() },
+      atalhos,
     },
     ...revisoes.map((r, i) => ({
       chave: r.id,

@@ -25,6 +25,8 @@ export type AbaHoras = {
   anterior?: { subtitulo: string; linhas: LinhaHoras[] } | null;
   /** Aba "Período": as datas aparecem para escolher (o valor é o que está na tela agora). */
   periodo?: { de: string; ate: string };
+  /** Aba "Período": atalhos (trimestre, ano, ciclo de cada revisão) que preenchem as datas e já mostram. */
+  atalhos?: { rotulo: string; de: string; ate: string }[];
 };
 
 export type LinhaHoras = { socio_id: string; apelido: string; cor: string; horas: number; custo: number | null };
@@ -68,7 +70,7 @@ export function HorasPorSocio({ abas, meuSocioId, inicial }: { abas: AbaHoras[];
           {aba.meta !== null && <span className="text-sm font-normal text-marinho-300"> de {fmtHoras(aba.meta)}</span>}
         </p>
       </div>
-      {aba.periodo && <EscolherPeriodo key={`${aba.periodo.de}-${aba.periodo.ate}`} de={aba.periodo.de} ate={aba.periodo.ate} />}
+      {aba.periodo && <EscolherPeriodo key={`${aba.periodo.de}-${aba.periodo.ate}`} de={aba.periodo.de} ate={aba.periodo.ate} atalhos={aba.atalhos ?? []} />}
       <div className="grid gap-3 sm:grid-cols-4">
         {aba.linhas.map((l) => {
           const pct = total > 0 ? (l.horas / total) * 100 : 0;
@@ -98,36 +100,62 @@ export function HorasPorSocio({ abas, meuSocioId, inicial }: { abas: AbaHoras[];
 }
 
 /** De … até: recalcula as horas no servidor sem sair do lugar na tela. */
-function EscolherPeriodo({ de: deInicial, ate: ateInicial }: { de: string; ate: string }) {
+function EscolherPeriodo({ de: deInicial, ate: ateInicial, atalhos }: { de: string; ate: string; atalhos: { rotulo: string; de: string; ate: string }[] }) {
   const router = useRouter();
   const [de, setDe] = useState(deInicial);
   const [ate, setAte] = useState(ateInicial);
   const [pendente, iniciar] = useTransition();
+  const ver = (d: string, a: string) => iniciar(() => router.push(`/inicio?horas_de=${d}&horas_ate=${a}`, { scroll: false }));
   return (
-    <form
-      className="mb-3 flex flex-wrap items-end gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!de || !ate) return;
-        iniciar(() => router.push(`/inicio?horas_de=${de}&horas_ate=${ate}`, { scroll: false }));
-      }}
-    >
-      <label className="space-y-1 text-xs text-marinho-300">
-        <span className="block">De</span>
-        <Input type="date" value={de} onChange={(e) => setDe(e.target.value)} required className="h-10 w-auto" />
-      </label>
-      <label className="space-y-1 text-xs text-marinho-300">
-        <span className="block">Até</span>
-        <Input type="date" value={ate} onChange={(e) => setAte(e.target.value)} required className="h-10 w-auto" />
-      </label>
-      <Button type="submit" disabled={pendente}>
-        {pendente && <Loader2 className="animate-spin" />}
-        Ver
-      </Button>
-      <Link href={`/voos?de=${deInicial}&ate=${ateInicial}`} className="mb-2 text-sm font-semibold text-laranja-700 hover:underline">
-        ver e exportar estes voos
-      </Link>
-    </form>
+    <>
+      <form
+        className="mb-3 flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!de || !ate) return;
+          ver(de, ate);
+        }}
+      >
+        <label className="space-y-1 text-xs text-marinho-300">
+          <span className="block">De</span>
+          <Input type="date" value={de} onChange={(e) => setDe(e.target.value)} required className="h-10 w-auto" />
+        </label>
+        <label className="space-y-1 text-xs text-marinho-300">
+          <span className="block">Até</span>
+          <Input type="date" value={ate} onChange={(e) => setAte(e.target.value)} required className="h-10 w-auto" />
+        </label>
+        <Button type="submit" disabled={pendente}>
+          {pendente && <Loader2 className="animate-spin" />}
+          Ver
+        </Button>
+        <Link href={`/voos?de=${deInicial}&ate=${ateInicial}`} className="mb-2 text-sm font-semibold text-laranja-700 hover:underline">
+          ver e exportar estes voos
+        </Link>
+      </form>
+      {atalhos.length > 0 && (
+        <div className="-mt-1 mb-3 flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-marinho-300">Atalhos:</span>
+          {atalhos.map((a) => {
+            const marcado = deInicial === a.de && ateInicial === a.ate;
+            return (
+              <button
+                key={a.rotulo}
+                type="button"
+                disabled={pendente}
+                onClick={() => {
+                  setDe(a.de);
+                  setAte(a.ate);
+                  ver(a.de, a.ate);
+                }}
+                className={cn("rounded border px-2 py-1", marcado ? "border-laranja bg-laranja/10 font-semibold" : "border-marinho-100 hover:border-laranja dark:border-marinho-300")}
+              >
+                {a.rotulo}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </>
   );
 }
 
