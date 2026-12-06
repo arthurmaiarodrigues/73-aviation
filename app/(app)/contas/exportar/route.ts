@@ -4,7 +4,8 @@ import { NextResponse } from "next/server";
 import { usuarioDaSessao } from "@/lib/perfil";
 import { aeronaveAtiva } from "@/lib/dados/cadastros";
 import { listarContas } from "@/lib/dados/contas";
-import { lerPeriodo, noPeriodo } from "@/lib/periodo";
+import { lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
+import { responderPlanilha } from "@/lib/dados/responder-planilha";
 import { DATA_BR, MOEDA, adicionarTotal, formatarCabecalho, nomeArquivo } from "@/lib/dados/exportacao";
 import { veDados } from "@/lib/tipos";
 
@@ -64,11 +65,10 @@ export async function GET(request: Request) {
   }
   adicionarTotal(ws, ["TOTAL", null, null, null, null, contas.reduce((s, c) => s + c.valor, 0)]);
 
-  const buffer = await wb.xlsx.writeBuffer();
-  return new NextResponse(buffer, {
-    headers: {
-      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="${nomeArquivo("CONTAS A PAGAR")}"`,
-    },
-  });
+  const rotulo = rotuloPeriodo(periodo);
+  const subtitulos = [
+    `Vencimento: ${rotulo ?? "todas as datas"}`,
+    situacao === "ABERTA" ? "Só as em aberto" : situacao === "PAGA" ? "Só as pagas" : "Em aberto e pagas",
+  ];
+  return responderPlanilha(request, wb, nomeArquivo(`CONTAS A PAGAR${rotulo ? ` ${rotulo.replaceAll("/", "-")}` : ""}`), subtitulos, "CONTAS A PAGAR PP-ZNM");
 }

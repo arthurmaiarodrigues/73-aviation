@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BotaoPdf } from "@/components/botao-pdf";
 import { Download } from "lucide-react";
 
 import { exigirSessao } from "@/lib/perfil";
@@ -70,10 +71,11 @@ export default async function PaginaCombustivel({ searchParams }: { searchParams
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="secundario">
-            <a href={`/combustivel/exportar?${consultaPeriodo(periodo)}`}>
+            <a href={`/combustivel/exportar?${consultaPeriodo(periodo)}`} data-visor="nao">
               <Download /> Excel
             </a>
           </Button>
+          <BotaoPdf href={`/combustivel/exportar?${consultaPeriodo(periodo)}`} />
           <Button asChild variant="fantasma">
             <Link href="/abastecimentos/novo">Abasteceu fora da base?</Link>
           </Button>

@@ -4,7 +4,8 @@ import { NextResponse } from "next/server";
 import { usuarioDaSessao } from "@/lib/perfil";
 import { aeronaveAtiva } from "@/lib/dados/cadastros";
 import { ROTULO_MOVIMENTO, movimentosDoTanque, tanquePorSocio } from "@/lib/dados/tanque";
-import { DATA_BR, DECIMAL_1, MOEDA, adicionarTotal, cabecalhosXlsx, dataExcel, formatarCabecalho, nomeArquivo } from "@/lib/dados/exportacao";
+import { DATA_BR, DECIMAL_1, MOEDA, adicionarTotal, dataExcel, formatarCabecalho, nomeArquivo } from "@/lib/dados/exportacao";
+import { responderPlanilha } from "@/lib/dados/responder-planilha";
 import { veDados } from "@/lib/tipos";
 import { lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
 
@@ -69,6 +70,7 @@ export async function GET(request: Request) {
   }
   adicionarTotal(ws2, ["TOTAL", null, porSocio.reduce((s, l) => s + l.litros, 0), porSocio.reduce((s, l) => s + l.valor, 0)]);
 
-  const buffer = await wb.xlsx.writeBuffer();
-  return new NextResponse(buffer as ArrayBuffer, { headers: cabecalhosXlsx(nomeArquivo(`TANQUE PP-ZNM${rotuloPeriodo(periodo) ? ` ${rotuloPeriodo(periodo)!.replace(/\//g, "-")}` : ""}`)) });
+  const rotulo = rotuloPeriodo(periodo);
+  const subtitulos = [`Período: ${rotulo ?? "todos os movimentos"}`, ...(rotulo ? ["Uso por sócio: os meses que o período toca"] : [])];
+  return responderPlanilha(request, wb, nomeArquivo(`TANQUE PP-ZNM${rotulo ? ` ${rotulo.replaceAll("/", "-")}` : ""}`), subtitulos, "TANQUE PP-ZNM");
 }

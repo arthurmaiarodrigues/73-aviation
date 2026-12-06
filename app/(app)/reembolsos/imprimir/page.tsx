@@ -3,7 +3,8 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
 import { exigirSessao } from "@/lib/perfil";
-import { aeronaveAtiva, listarSocios } from "@/lib/dados/cadastros";
+import { aeronaveAtiva, listarCategorias, listarSocios } from "@/lib/dados/cadastros";
+import { lerPeriodo, rotuloPeriodo } from "@/lib/periodo";
 import { devidoPorSocio, listarReembolsos } from "@/lib/dados/reembolsos";
 import { data as fmtData, hoje, reais } from "@/lib/formato";
 import { Logo } from "@/components/logo";
@@ -15,15 +16,33 @@ export const metadata: Metadata = { title: "Reembolsos · relatório" };
  * Relatório para mandar aos sócios: o que o piloto adiantou, o que cabe a
  * cada um e o PIX para pagar. "Salvar em PDF" pelo navegador.
  */
-export default async function PaginaRelatorioReembolsos() {
+export default async function PaginaRelatorioReembolsos({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
   const usuario = await exigirSessao();
   const aeronave = await aeronaveAtiva();
-  const [reembolsos, socios] = await Promise.all([
-    listarReembolsos(aeronave.id, usuario.perfil === "socio" && usuario.socioId ? { confirmados: true } : {}),
+  // Vindo da tela com filtro (06/12/2026): o relatório sai com o mesmo recorte e diz qual é no cabeçalho.
+  const periodo = lerPeriodo({ de: sp.de, ate: sp.ate });
+  const filtro = { q: sp.q, de: periodo.de ?? undefined, ate: periodo.ate ?? undefined, socio: sp.socio, situacao: sp.situacao, categoria: sp.categoria };
+  const filtrando = Object.values(filtro).some(Boolean);
+  const [reembolsos, socios, categorias] = await Promise.all([
+    listarReembolsos(aeronave.id, { ...(usuario.perfil === "socio" && usuario.socioId ? { confirmados: true } : {}), ...filtro }, filtrando ? 2000 : 300),
     listarSocios({ somenteAtivos: true }),
+    filtrando && sp.categoria ? listarCategorias() : Promise.resolve([]),
   ]);
   const confirmados = reembolsos.filter((r) => r.status !== "PENDENTE");
-  const abertos = confirmados.filter((r) => r.partes.some((p) => !r.pagos.includes(p.socio_id)));
+  // Sem filtro: só o que está em aberto (o relatório de cobrança). Com filtro: tudo o que caiu nele, com o já pago riscado.
+  const abertos = filtrando ? confirmados : confirmados.filter((r) => r.partes.some((p) => !r.pagos.includes(p.socio_id)));
+  const recorte = filtrando
+    ? [
+        `Período: ${rotuloPeriodo(periodo) ?? "todas as datas"}`,
+        sp.q ? `busca "${sp.q}"` : null,
+        sp.socio === "TODOS" ? "por conta de todos os sócios" : sp.socio ? `só ${socios.find((s) => s.id === sp.socio)?.apelido ?? "?"}` : null,
+        sp.situacao === "A_PAGAR" ? "a pagar" : sp.situacao === "PAGO" ? "pagos" : null,
+        sp.categoria ? `categoria ${categorias.find((c) => String(c.id) === sp.categoria)?.nome ?? "?"}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
   const devido = devidoPorSocio(confirmados);
   const total = devido.reduce((s, d) => s + d.valor, 0);
   const apelido = (id: string) => socios.find((s) => s.id === id)?.apelido ?? "?";
@@ -47,6 +66,7 @@ export default async function PaginaRelatorioReembolsos() {
             <p className="text-sm text-marinho-300">
               {aeronave.matricula} · {aeronave.modelo}
             </p>
+            {recorte && <p className="text-sm font-semibold">{recorte}</p>}
           </div>
         </div>
         <div className="text-right text-sm">
@@ -93,7 +113,7 @@ export default async function PaginaRelatorioReembolsos() {
       </section>
 
       <section>
-        <h2 className="mb-2 text-lg font-semibold">O que o piloto adiantou</h2>
+        <h2 className="mb-2 text-lg font-semibold">{filtrando ? "Lançamentos do filtro" : "O que o piloto adiantou"}</h2>
         <table className="w-full text-xs">
           <thead className="border-b border-marinho-100 text-left uppercase tracking-wide text-marinho-300 dark:border-marinho-300">
             <tr>
@@ -113,7 +133,7 @@ export default async function PaginaRelatorioReembolsos() {
             {abertos.length === 0 && (
               <tr>
                 <td colSpan={5 + socios.length} className="py-3 text-marinho-300">
-                  Nenhum reembolso em aberto.
+                  {filtrando ? "Nenhum reembolso com esses filtros." : "Nenhum reembolso em aberto."}
                 </td>
               </tr>
             )}
@@ -141,7 +161,7 @@ export default async function PaginaRelatorioReembolsos() {
           <tfoot>
             <tr className="border-t border-marinho-100 dark:border-marinho-300">
               <td className="py-2 font-semibold" colSpan={4}>
-                Total em aberto
+                {filtrando ? "Total (a pagar por sócio)" : "Total em aberto"}
               </td>
               <td className="tabular py-2 text-right font-semibold">{reais(abertos.reduce((s, r) => s + r.valor, 0))}</td>
               {socios.map((s) => (

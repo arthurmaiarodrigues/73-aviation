@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { BotaoPdf } from "@/components/botao-pdf";
 
 export type OpcaoFiltro = { valor: string; rotulo: string };
 
@@ -35,7 +36,7 @@ export function Filtros({ campos, hrefExportar, hrefLimpar }: { campos: CampoFil
           )}
         </div>
       ))}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="secundario">
           <Search /> Filtrar
         </Button>
@@ -43,11 +44,14 @@ export function Filtros({ campos, hrefExportar, hrefLimpar }: { campos: CampoFil
           <Link href={hrefLimpar}>Limpar</Link>
         </Button>
         {hrefExportar && (
-          <Button asChild variant="secundario">
-            <a href={hrefExportar}>
-              <Download /> Excel
-            </a>
-          </Button>
+          <>
+            <Button asChild variant="secundario">
+              <a href={hrefExportar} data-visor="nao">
+                <Download /> Excel
+              </a>
+            </Button>
+            <BotaoPdf href={hrefExportar} />
+          </>
         )}
       </div>
     </form>

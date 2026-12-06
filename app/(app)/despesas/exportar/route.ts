@@ -2,9 +2,11 @@ import ExcelJS from "exceljs";
 import { NextResponse } from "next/server";
 
 import { usuarioDaSessao } from "@/lib/perfil";
-import { aeronaveAtiva, listarSocios } from "@/lib/dados/cadastros";
+import { aeronaveAtiva, listarCategorias, listarSocios } from "@/lib/dados/cadastros";
 import { listarDespesas } from "@/lib/dados/financeiro";
-import { DATA_BR, MOEDA, adicionarTotal, cabecalhosXlsx, dataExcel, formatarCabecalho, nomeArquivo } from "@/lib/dados/exportacao";
+import { DATA_BR, MOEDA, adicionarTotal, dataExcel, formatarCabecalho, nomeArquivo } from "@/lib/dados/exportacao";
+import { responderPlanilha } from "@/lib/dados/responder-planilha";
+import { lerPeriodo, rotuloPeriodo } from "@/lib/periodo";
 import { ROTULO_CRITERIO, veDados } from "@/lib/tipos";
 
 export const runtime = "nodejs";
@@ -17,9 +19,10 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const p = (k: string) => url.searchParams.get(k) || undefined;
   const aeronave = await aeronaveAtiva();
-  const [despesas, socios] = await Promise.all([
+  const [despesas, socios, categorias] = await Promise.all([
     listarDespesas(aeronave.id, { q: p("q"), de: p("de"), ate: p("ate"), categoria: p("categoria"), socio: p("socio"), criterio: p("criterio"), status: p("status") }, 5000),
     listarSocios(),
+    listarCategorias(),
   ]);
 
   const wb = new ExcelJS.Workbook();
@@ -63,6 +66,23 @@ export async function GET(request: Request) {
   for (const s of socios) totais.push(despesas.reduce((acc, d) => acc + (d.rateios.find((r) => r.socio_id === s.id)?.valor ?? 0), 0));
   adicionarTotal(ws, totais);
 
-  const buffer = await wb.xlsx.writeBuffer();
-  return new NextResponse(buffer as ArrayBuffer, { headers: cabecalhosXlsx(nomeArquivo("DESPESAS PP-ZNM")) });
+  // O PDF leva escrito no cabeçalho o recorte que a tela tinha.
+  const periodo = lerPeriodo({ de: p("de"), ate: p("ate") });
+  const categoria = p("categoria") ? categorias.find((c) => String(c.id) === p("categoria"))?.nome : null;
+  const socio = p("socio") === "CAIXA" ? "CAIXA" : p("socio") ? socios.find((s) => s.id === p("socio"))?.apelido : null;
+  const criterio = p("criterio") ? ROTULO_CRITERIO[p("criterio") as keyof typeof ROTULO_CRITERIO] : null;
+  const subtitulos = [
+    `Período: ${rotuloPeriodo(periodo) ?? "todos os lançamentos"}`,
+    [
+      p("q") ? `busca "${p("q")}"` : null,
+      categoria ? `categoria ${categoria}` : null,
+      socio ? `pagou / direto a ${socio}` : null,
+      criterio ? `rateio ${criterio.toLowerCase()}` : null,
+      p("status") ? `situação ${p("status")!.toLowerCase()}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  ].filter(Boolean);
+  const nome = nomeArquivo(`DESPESAS PP-ZNM${rotuloPeriodo(periodo) ? ` ${rotuloPeriodo(periodo)!.replaceAll("/", "-")}` : ""}`);
+  return responderPlanilha(request, wb, nome, subtitulos, "DESPESAS PP-ZNM");
 }

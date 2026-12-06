@@ -18,7 +18,7 @@ import { cabecalhosPdf } from "@/lib/pdf/tabela";
  * `nome` é o nome do arquivo Excel, com `.xlsx`; o PDF leva o mesmo nome com a
  * outra extensão, e o título do papel sai dele, sem a data da frente.
  */
-export async function responderPlanilha(request: Request, wb: ExcelJS.Workbook, nome: string, subtitulos: string[] = []): Promise<NextResponse> {
+export async function responderPlanilha(request: Request, wb: ExcelJS.Workbook, nome: string, subtitulos: string[] = [], tituloDoPapel?: string): Promise<NextResponse> {
   const pedido = new URL(request.url).searchParams;
   if (pedido.get("formato") !== "pdf") {
     const buffer = await wb.xlsx.writeBuffer();
@@ -26,7 +26,8 @@ export async function responderPlanilha(request: Request, wb: ExcelJS.Workbook, 
   }
 
   const semExtensao = nome.replace(/\.xlsx$/i, "");
-  const titulo = semExtensao.replace(/^\d{4}-\d{2}-\d{2} - /, "").replace(/_/g, " ");
+  // `tituloDoPapel`: quando o nome do arquivo leva o período ("… de 01-10-2026 a 31-10-2026"), o papel usa o título limpo e o período vai nos subtítulos.
+  const titulo = tituloDoPapel ?? semExtensao.replace(/^\d{4}-\d{2}-\d{2} - /, "").replace(/_/g, " ");
   const agora = new Date().toLocaleString("pt-BR", { timeZone: "America/Bahia", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   try {
     const bytes = await planilhaEmPdf(wb, titulo, `73 Aviation · PP-ZNM · gerado em ${agora}`, { grande: pedido.get("grande") === "1", subtitulos });

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Printer } from "lucide-react";
 
 import { exigirSessao } from "@/lib/perfil";
 import { aeronaveAtiva, listarCategorias, listarSocios } from "@/lib/dados/cadastros";
@@ -140,6 +142,18 @@ export default async function PaginaReembolsos({ searchParams }: { searchParams:
       {filtrando && (
         <p className="-mt-4 text-sm text-marinho-300">
           {lista.length === 0 ? "Nada encontrado com esses filtros." : `${lista.length} lançamento${lista.length === 1 ? "" : "s"} · ${reais(lista.reduce((s, r) => s + r.valor, 0))}`}
+          {lista.length > 0 && (
+            <>
+              {" · "}
+              <Link
+                href={`/reembolsos/imprimir?${new URLSearchParams(Object.entries(filtro).filter((e): e is [string, string] => Boolean(e[1]))).toString()}`}
+                target="_blank"
+                className="inline-flex items-center gap-1 font-semibold text-laranja-700"
+              >
+                <Printer className="size-4" /> relatório / PDF deste filtro
+              </Link>
+            </>
+          )}
         </p>
       )}
 
