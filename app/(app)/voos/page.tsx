@@ -5,7 +5,8 @@ import { Camera } from "lucide-react";
 import { exigirSessao } from "@/lib/perfil";
 import { aeronaveAtiva, listarAerodromos, listarSocios } from "@/lib/dados/cadastros";
 import { listarVoos, periodoDoFiltro, trecho, type FiltroVoos } from "@/lib/dados/voos";
-import { horas as fmtHoras, horimetro as fmtHorimetro, litros as fmtLitros, periodoVoo } from "@/lib/formato";
+import { listarPlano } from "@/lib/dados/manutencao";
+import { data as fmtData, hoje, horas as fmtHoras, horimetro as fmtHorimetro, litros as fmtLitros, periodoVoo, trimestreDe } from "@/lib/formato";
 import { NATUREZAS, ROTULO_NATUREZA } from "@/lib/tipos";
 import { Alerta } from "@/components/ui/alerta";
 import { Badge } from "@/components/ui/badge";
@@ -31,7 +32,17 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
     comPartes: true,
   };
 
-  const [voos, socios, aerodromos] = await Promise.all([listarVoos(aeronave.id, filtro), listarSocios(), listarAerodromos()]);
+  const [voos, socios, aerodromos, plano] = await Promise.all([listarVoos(aeronave.id, filtro), listarSocios(), listarAerodromos(), listarPlano(aeronave.id).catch(() => [])]);
+
+  // Atalhos do período na exportação: os mesmos recortes das horas do Início.
+  const tri = trimestreDe(hoje());
+  const atalhos = [
+    { rotulo: "Trimestre", de: tri.inicio, ate: tri.fim },
+    ...plano
+      .filter((p) => /^REVIS[ÃA]O \d+ ?H$/.test(p.descricao) && p.ultima_data)
+      .sort((a, b) => (a.intervalo_horas ?? 0) - (b.intervalo_horas ?? 0))
+      .map((p) => ({ rotulo: `${p.descricao.replace("REVISÃO", "Revisão").replace(/(\d+) ?H$/, "$1 h")} (desde ${fmtData(p.ultima_data!)})`, de: p.ultima_data!, ate: hoje() })),
+  ];
 
   const totalHoras = voos.reduce((s, v) => s + v.horas, 0);
   // Um sócio escolhido: a coluna "Parte de FULANO" soma o mesmo que o Fechamento.
@@ -59,6 +70,7 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
           <ExportarVoos
             socios={socios.map((s) => ({ valor: s.id, rotulo: s.apelido }))}
             naturezas={NATUREZAS.map((n) => ({ valor: n, rotulo: ROTULO_NATUREZA[n] }))}
+            atalhos={atalhos}
             atual={{ socio: busca.socio, conta: busca.conta, mes: busca.mes, de: busca.mes ? undefined : busca.de, ate: busca.mes ? undefined : busca.ate, natureza: busca.natureza, aerodromo: busca.aerodromo, pendentes: busca.pendentes }}
           />
         <Button asChild>

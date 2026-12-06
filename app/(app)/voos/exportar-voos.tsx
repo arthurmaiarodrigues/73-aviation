@@ -30,14 +30,16 @@ const AGRUPAR: { valor: Agrupar; rotulo: string; explica: string }[] = [
 
 export type FiltrosDaTela = { socio?: string; conta?: string; mes?: string; de?: string; ate?: string; natureza?: string; aerodromo?: string; pendentes?: string };
 
-export function ExportarVoos({ socios, naturezas, atual }: { socios: Opcao[]; naturezas: Opcao[]; atual: FiltrosDaTela }) {
+export type AtalhoPeriodo = { rotulo: string; de: string; ate: string };
+
+export function ExportarVoos({ socios, naturezas, atual, atalhos = [] }: { socios: Opcao[]; naturezas: Opcao[]; atual: FiltrosDaTela; atalhos?: AtalhoPeriodo[] }) {
   const [aberta, setAberta] = useState(false);
   return (
     <>
       <Button variant="secundario" onClick={() => setAberta(true)}>
         <Download aria-hidden /> Exportar
       </Button>
-      {aberta ? <Janela socios={socios} naturezas={naturezas} atual={atual} aoFechar={() => setAberta(false)} /> : null}
+      {aberta ? <Janela socios={socios} naturezas={naturezas} atual={atual} atalhos={atalhos} aoFechar={() => setAberta(false)} /> : null}
     </>
   );
 }
@@ -47,7 +49,7 @@ function mesAtual() {
   return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function Janela({ socios, naturezas, atual, aoFechar }: { socios: Opcao[]; naturezas: Opcao[]; atual: FiltrosDaTela; aoFechar: () => void }) {
+function Janela({ socios, naturezas, atual, atalhos, aoFechar }: { socios: Opcao[]; naturezas: Opcao[]; atual: FiltrosDaTela; atalhos: AtalhoPeriodo[]; aoFechar: () => void }) {
   const [socio, setSocio] = useState(atual.socio ?? "");
   const [soPorConta, setSoPorConta] = useState(atual.conta === "1");
   const [periodo, setPeriodo] = useState<Periodo>(atual.mes ? "MES" : atual.de || atual.ate ? "INTERVALO" : "TUDO");
@@ -95,7 +97,7 @@ function Janela({ socios, naturezas, atual, aoFechar }: { socios: Opcao[]; natur
   const periodos: { valor: Periodo; rotulo: string }[] = [
     { valor: "TUDO", rotulo: "Desde o início" },
     { valor: "MES", rotulo: "Um mês" },
-    { valor: "INTERVALO", rotulo: "De … até" },
+    { valor: "INTERVALO", rotulo: "Período (de … até)" },
   ];
 
   return (
@@ -174,6 +176,28 @@ function Janela({ socios, naturezas, atual, aoFechar }: { socios: Opcao[]; natur
                   Até
                   <Input type="date" value={ate} onChange={(e) => setAte(e.target.value)} />
                 </label>
+              </div>
+            ) : null}
+            {atalhos.length > 0 ? (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="text-marinho-300">Atalhos:</span>
+                {atalhos.map((a) => {
+                  const marcado = periodo === "INTERVALO" && de === a.de && ate === a.ate;
+                  return (
+                    <button
+                      key={a.rotulo}
+                      type="button"
+                      onClick={() => {
+                        setPeriodo("INTERVALO");
+                        setDe(a.de);
+                        setAte(a.ate);
+                      }}
+                      className={cn("rounded border px-2 py-1", marcado ? "border-laranja bg-laranja/10 font-semibold" : "border-marinho-100 hover:border-laranja dark:border-marinho-300")}
+                    >
+                      {a.rotulo}
+                    </button>
+                  );
+                })}
               </div>
             ) : null}
             {invertido ? <p className="mt-1 text-xs text-erro">A data de início está depois da data final.</p> : null}

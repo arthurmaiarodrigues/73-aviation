@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
@@ -123,6 +124,9 @@ function EscolherPeriodo({ de: deInicial, ate: ateInicial }: { de: string; ate: 
         {pendente && <Loader2 className="animate-spin" />}
         Ver
       </Button>
+      <Link href={`/voos?de=${deInicial}&ate=${ateInicial}`} className="mb-2 text-sm font-semibold text-laranja-700 hover:underline">
+        ver e exportar estes voos
+      </Link>
     </form>
   );
 }
