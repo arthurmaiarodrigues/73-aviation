@@ -13,7 +13,7 @@ import { Alerta } from "@/components/ui/alerta";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Filtros } from "@/components/filtros";
-import { camposPeriodo, lerPeriodo, rotuloPeriodo, temPeriodo } from "@/lib/periodo";
+import { camposPeriodo, consultaPeriodo, lerPeriodo, rotuloPeriodo, temPeriodo } from "@/lib/periodo";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha } from "@/components/ui/tabela";
 import { BotaoAcao, FormularioDocumento, FormularioItemPlano, FormularioManutencao } from "./componentes";
 
@@ -144,7 +144,7 @@ export default async function PaginaManutencao({ searchParams }: { searchParams:
               </div>
             </details>
           )}
-          <Filtros hrefLimpar="/manutencao" campos={camposPeriodo(periodo)} />
+          <Filtros hrefLimpar="/manutencao" hrefExportar={`/manutencao/exportar?${consultaPeriodo(periodo)}`} campos={camposPeriodo(periodo)} />
           {rotulo && (
             <p className="text-sm text-marinho-300">
               {manutencoes.length} manutenç{manutencoes.length === 1 ? "ão" : "ões"} {rotulo}

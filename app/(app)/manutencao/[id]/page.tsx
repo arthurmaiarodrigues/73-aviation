@@ -15,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha, TabelaRodape } from "@/components/ui/tabela";
 import { BotaoAcao, BotaoApagarManutencao, FormularioConcluir, FormularioItemManutencao, FormularioManutencao } from "../componentes";
 import { LeitorNotaOficina } from "../nota-oficina";
+import { BotaoPdf } from "@/components/botao-pdf";
 
 export const metadata: Metadata = { title: "Manutenção" };
 
@@ -84,6 +85,16 @@ export default async function PaginaManutencaoFicha({ params, searchParams }: { 
                   <Link href={`/manutencao/${m.id}/imprimir`} className="text-laranja-700 hover:underline">
                     relatório para os sócios
                   </Link>
+                  {valores && (
+                    <>
+                      {" · "}
+                      <a href={`/manutencao/${m.id}/exportar`} data-visor="nao" className="text-laranja-700 hover:underline">
+                        Excel
+                      </a>
+                      {" "}
+                      <BotaoPdf href={`/manutencao/${m.id}/exportar`} />
+                    </>
+                  )}
                 </>
               )}
             </span>
