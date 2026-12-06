@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 const PADRAO = "image/*,application/pdf";
 
 /** O arquivo serve para o `accept` do campo? ("image/*,application/pdf") */
-function serve(arquivo: File, aceita: string): boolean {
+export function serve(arquivo: File, aceita: string): boolean {
   const tipo = (arquivo.type || "").toLowerCase();
   const nome = arquivo.name.toLowerCase();
   return aceita.split(",").some((a) => {
@@ -35,10 +35,10 @@ function serve(arquivo: File, aceita: string): boolean {
   });
 }
 
-const tiposAceitos = (aceita: string) => (aceita.includes("pdf") ? "foto ou PDF" : "foto");
+export const tiposAceitos = (aceita: string) => (aceita.includes("pdf") ? "foto ou PDF" : "foto");
 
 /** Print colado vem como "image.png": dá um nome que diga o que é. */
-function nomear(arquivo: File): File {
+export function nomear(arquivo: File): File {
   if (arquivo.name && arquivo.name !== "image.png" && arquivo.name !== "image.jpg") return arquivo;
   const ext = arquivo.type === "image/jpeg" ? "jpg" : (arquivo.type.split("/")[1] ?? "png");
   const agora = new Date();
@@ -46,11 +46,11 @@ function nomear(arquivo: File): File {
   return new File([arquivo], `print-${carimbo}.${ext}`, { type: arquivo.type, lastModified: arquivo.lastModified });
 }
 
-const temArquivo = (dt: DataTransfer | null) => Array.from(dt?.types ?? []).includes("Files");
+export const temArquivo = (dt: DataTransfer | null) => Array.from(dt?.types ?? []).includes("Files");
 
 // No Next o React escuta no próprio `document`, então stopPropagation na zona
 // não segura o ouvinte geral: ele ignora o que acontece dentro de uma zona.
-const ATRIBUTO_ZONA = "data-zona-arquivo";
+export const ATRIBUTO_ZONA = "data-zona-arquivo";
 const dentroDeZona = (e: Event) => e.target instanceof Element && e.target.closest(`[${ATRIBUTO_ZONA}]`) !== null;
 
 // Quem está "de plantão" na página: o último ColarArquivo montado.
@@ -61,11 +61,14 @@ export function ColarArquivo({
   desativado = false,
   aceita = PADRAO,
   className,
+  semDica = false,
 }: {
   onArquivo: (arquivo: File) => void;
   desativado?: boolean;
   aceita?: string;
   className?: string;
+  /** A área de arquivo já diz como arrastar e colar: sem a frase ao lado. */
+  semDica?: boolean;
 }) {
   const tratador = useRef(onArquivo);
   const parado = useRef(desativado);
@@ -149,8 +152,8 @@ export function ColarArquivo({
 
   return (
     <>
-      <span className={cn("hidden text-xs text-marinho-300 md:inline", className)}>ou arraste o arquivo para a tela · cole um print com Ctrl+V</span>
-      {aviso && <span className="text-xs text-erro">{aviso}</span>}
+      {!semDica && <span className={cn("hidden text-xs text-marinho-300 md:inline", className)}>ou arraste o arquivo para a tela · cole um print com Ctrl+V</span>}
+      {aviso && <span className="block text-xs text-erro">{aviso}</span>}
       {arrastando && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-marinho/40 p-6">
           <div className="flex items-center gap-3 rounded-xl border-4 border-dashed border-laranja bg-areia px-8 py-6 text-lg font-semibold text-marinho shadow-xl dark:bg-marinho-700 dark:text-areia">

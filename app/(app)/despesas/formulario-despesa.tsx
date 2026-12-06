@@ -1,11 +1,11 @@
 "use client";
 
-import { ColarArquivo } from "@/components/anexar-arquivo";
+import { ZonaDeArquivo } from "@/components/zona-de-arquivo";
 
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { useEnvioSemLimpar } from "@/lib/use-envio";
-import { Loader2, Paperclip, Save, Trash2 } from "lucide-react";
+import { Loader2, Save, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -234,25 +234,26 @@ export function FormularioDespesa({
         {estado.mensagem && <Alerta tom={estado.ok ? "ok" : "erro"}>{estado.mensagem}</Alerta>}
 
         {!edicao && (
-          <div className="rounded-lg border border-dashed border-marinho-300 p-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="inline-flex h-12 cursor-pointer items-center gap-2 rounded bg-laranja px-4 text-sm font-semibold text-marinho hover:bg-laranja-700 hover:text-areia">
-                {enviando || lendo ? <Loader2 className="size-4 animate-spin" /> : <Paperclip className="size-4" />}
-                {lendo ? "Lendo o comprovante…" : enviando ? "Enviando…" : comprovante ? "Trocar comprovante" : "Anexar comprovante (foto, galeria ou PDF)"}
-                <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => tratarComprovante(e.target.files?.[0])} disabled={enviando || lendo} />
-              </label>
-              <ColarArquivo onArquivo={tratarComprovante} desativado={enviando || lendo} />
-              {comprovante && !lendo && <span className="text-xs text-ok">anexado</span>}
-              {leitura && (
-                <span className={`text-xs ${leitura.confianca >= 0.8 ? "text-ok" : "text-atencao"}`}>
-                  lido da foto ({Math.round(leitura.confianca * 100)} %) — confira os campos
-                </span>
-              )}
-            </div>
-            {leitura?.observacao && <p className="mt-2 text-xs text-marinho-300">{leitura.observacao}</p>}
-            {erroArquivo && <p className="mt-2 text-xs text-erro">{erroArquivo}</p>}
-            <p className="mt-2 text-xs text-marinho-300">O app lê fornecedor, valor, data e categoria; você confere e lança.</p>
-          </div>
+          <ZonaDeArquivo
+            onArquivo={tratarComprovante}
+            ocupado={enviando || lendo}
+            textoOcupado={lendo ? "Lendo o comprovante…" : "Enviando…"}
+            compacta={Boolean(comprovante)}
+            titulo={
+              comprovante
+                ? "Comprovante anexado. Arquivo errado? Arraste outro, escolha ou cole (Ctrl+V)."
+                : "Arraste o comprovante aqui, escolha abaixo ou cole um print (Ctrl+V)"
+            }
+            rodape="O app lê fornecedor, valor, data e categoria; você confere e lança."
+          >
+            {leitura && (
+              <p className={`text-xs ${leitura.confianca >= 0.8 ? "text-ok" : "text-atencao"}`}>
+                lido da foto ({Math.round(leitura.confianca * 100)} %) — confira os campos
+              </p>
+            )}
+            {leitura?.observacao && <p className="text-xs text-marinho-300">{leitura.observacao}</p>}
+            {erroArquivo && <p className="text-xs text-erro">{erroArquivo}</p>}
+          </ZonaDeArquivo>
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -469,16 +470,14 @@ export function FormularioDespesa({
         {edicao && (
         <div className="space-y-1.5">
           <Label>Comprovante</Label>
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex h-12 cursor-pointer items-center gap-2 rounded border border-marinho-100 bg-areia-200 px-4 text-sm font-semibold hover:border-laranja dark:border-marinho-300 dark:bg-marinho-700">
-              {enviando ? <Loader2 className="size-4 animate-spin" /> : <Paperclip className="size-4" />}
-              {comprovante ? "Trocar comprovante" : "Foto ou PDF"}
-              <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => tratarComprovante(e.target.files?.[0])} disabled={enviando} />
-            </label>
-            <ColarArquivo onArquivo={tratarComprovante} desativado={enviando} />
-            {comprovante && <span className="text-xs text-ok">anexado</span>}
-            {erroArquivo && <span className="text-xs text-erro">{erroArquivo}</span>}
-          </div>
+          <ZonaDeArquivo
+            onArquivo={tratarComprovante}
+            ocupado={enviando}
+            compacta={Boolean(comprovante)}
+            titulo={comprovante ? "Comprovante anexado. Para trocar, arraste outro, escolha ou cole (Ctrl+V)." : "Arraste o comprovante aqui, escolha abaixo ou cole um print (Ctrl+V)"}
+          >
+            {erroArquivo && <p className="text-xs text-erro">{erroArquivo}</p>}
+          </ZonaDeArquivo>
         </div>
         )}
 

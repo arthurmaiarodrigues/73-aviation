@@ -1,10 +1,10 @@
 "use client";
 
-import { ColarArquivo } from "@/components/anexar-arquivo";
+import { ZonaDeArquivo } from "@/components/zona-de-arquivo";
 
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { FileText, Loader2, Paperclip, RefreshCw } from "lucide-react";
+import { FileText, Loader2, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -183,32 +183,29 @@ export function FormularioConta({
       <input type="hidden" name="boleto_path" value={boleto ?? ""} />
       {estado.mensagem && <Alerta tom={estado.ok ? "ok" : "erro"}>{estado.mensagem}</Alerta>}
 
-      <div className="rounded-lg border border-dashed border-marinho-300 p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex h-12 cursor-pointer items-center gap-2 rounded bg-laranja px-4 text-sm font-semibold text-marinho hover:bg-laranja-700 hover:text-areia">
-            {enviando || lendo ? <Loader2 className="size-4 animate-spin" /> : <Paperclip className="size-4" />}
-            {lendo ? "Lendo o boleto…" : enviando ? "Enviando…" : boleto ? "Trocar o boleto" : "Anexar o boleto (foto, galeria ou PDF)"}
-            <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => tratarArquivo(e.target.files?.[0])} disabled={enviando || lendo} />
-          </label>
-          <ColarArquivo onArquivo={tratarArquivo} desativado={enviando || lendo} />
-          {boleto && !lendo && <span className="text-xs text-ok">anexado</span>}
-          {leitura && (
-            <span className="flex flex-wrap items-center gap-2 text-xs text-marinho-300">
-              lido da foto ({Math.round(leitura.confianca * 100)} %) — confira os campos
-              {leitura.conferido && <Badge variant="ok">valor e vencimento conferidos pela linha digitável</Badge>}
-              {leitura.fonte && leitura.fonte !== "IA" && <Badge variant="ok">código {DE_ONDE[leitura.fonte]}</Badge>}
-            </span>
-          )}
-        </div>
-        <p className="mt-2 text-xs text-marinho-300">O app lê beneficiário, vencimento, valor e o número do documento; você confere e lança.</p>
+      <ZonaDeArquivo
+        onArquivo={tratarArquivo}
+        ocupado={enviando || lendo}
+        textoOcupado={lendo ? "Lendo o boleto…" : "Enviando…"}
+        compacta={Boolean(boleto)}
+        titulo={boleto ? "Boleto anexado. Arquivo errado? Arraste outro, escolha ou cole (Ctrl+V) — a leitura nova substitui a anterior." : "Arraste o boleto aqui, escolha abaixo ou cole um print (Ctrl+V)"}
+        rodape="O app lê beneficiário, vencimento, valor, o número do documento e o código de barras; você confere e lança."
+      >
+        {leitura && (
+          <p className="flex flex-wrap items-center gap-2 text-xs text-marinho-300">
+            lido do arquivo ({Math.round(leitura.confianca * 100)} %) — confira os campos
+            {leitura.conferido && <Badge variant="ok">valor e vencimento conferidos pela linha digitável</Badge>}
+            {leitura.fonte && leitura.fonte !== "IA" && <Badge variant="ok">código {DE_ONDE[leitura.fonte]}</Badge>}
+          </p>
+        )}
         {leitura?.semCadastro && (
-          <p className="mt-1 text-xs text-atencao">
+          <p className="text-xs text-atencao">
             Beneficiário do boleto: {leitura.semCadastro} — não está no cadastro de fornecedores. Escolha um da lista ou cadastre depois.
           </p>
         )}
-        {leitura?.observacao && <p className="mt-1 text-xs text-atencao">{leitura.observacao}</p>}
-        {erro && <p className="mt-1 text-xs text-erro">{erro}</p>}
-      </div>
+        {leitura?.observacao && <p className="text-xs text-atencao">{leitura.observacao}</p>}
+        {erro && <p className="text-xs text-erro">{erro}</p>}
+      </ZonaDeArquivo>
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="space-y-1.5 sm:col-span-2">

@@ -1,10 +1,10 @@
 "use client";
 
-import { ColarArquivo } from "@/components/anexar-arquivo";
+import { ZonaDeArquivo } from "@/components/zona-de-arquivo";
 
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
-import { Camera, Check, Loader2, NotebookPen, Trash2, Undo2 } from "lucide-react";
+import { Check, Loader2, NotebookPen, Trash2, Undo2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -76,16 +76,15 @@ export function FormularioAnotacao({ hoje, horimetro }: { hoje: string; horimetr
           <Input id="horimetro" name="horimetro" inputMode="decimal" defaultValue={horimetro !== null ? String(horimetro).replace(".", ",") : ""} className="h-12 tabular" />
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="inline-flex h-12 cursor-pointer items-center gap-2 rounded bg-laranja px-4 text-sm font-semibold text-marinho hover:bg-laranja-700 hover:text-areia">
-          {enviando ? <Loader2 className="size-4 animate-spin" /> : <Camera className="size-4" />}
-          {enviando ? "Enviando…" : foto ? "Trocar foto" : "Anexar foto (câmera ou galeria)"}
-          <input type="file" accept="image/*" className="hidden" onChange={(e) => tratarFoto(e.target.files?.[0])} disabled={enviando} />
-        </label>
-        <ColarArquivo onArquivo={tratarFoto} desativado={enviando} aceita="image/*" />
-        {foto && <span className="text-xs text-ok">foto anexada</span>}
-        {erro && <span className="text-xs text-erro">{erro}</span>}
-      </div>
+      <ZonaDeArquivo
+        onArquivo={tratarFoto}
+        ocupado={enviando}
+        aceita="image/*"
+        compacta={Boolean(foto)}
+        titulo={foto ? "Foto anexada. Para trocar, arraste outra, escolha ou cole (Ctrl+V)." : "Foto (opcional): arraste aqui, escolha, tire agora ou cole um print (Ctrl+V)"}
+      >
+        {erro && <p className="text-xs text-erro">{erro}</p>}
+      </ZonaDeArquivo>
       <Botao />
     </form>
   );

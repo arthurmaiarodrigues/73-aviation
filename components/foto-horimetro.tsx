@@ -161,6 +161,7 @@ export function FotoHorimetro({
       <button type="button" onClick={() => galeriaRef.current?.click()} disabled={fase !== "parado"} className="text-xs font-semibold text-laranja-700">
         {previa ? "trocar por uma foto já tirada" : "ou escolher uma foto já tirada"}
       </button>
+      <span className="ml-2 hidden text-xs text-marinho-300 md:inline">· ou arraste a foto para este quadro, ou clique nele e cole (Ctrl+V)</span>
 
       {erro && <p className="text-sm text-erro">{erro}</p>}
       {leitura?.observacao && <p className="text-xs text-marinho-300">{leitura.observacao}</p>}

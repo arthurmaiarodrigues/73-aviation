@@ -1,10 +1,10 @@
 "use client";
 
-import { ColarArquivo } from "@/components/anexar-arquivo";
+import { ZonaDeArquivo } from "@/components/zona-de-arquivo";
 
 import { useActionState, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
-import { CheckCircle2, Loader2, Paperclip, Plus, Save, Trash2 } from "lucide-react";
+import { CheckCircle2, Loader2, Plus, Save, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -366,15 +366,16 @@ export function FormularioDocumento() {
           <Label className="text-xs">Vencimento</Label>
           <Input name="vencimento" type="date" required />
         </div>
-        <div className="space-y-1">
+        <div className="col-span-full space-y-1">
           <Label className="text-xs">Arquivo</Label>
-          <label className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded border border-marinho-100 bg-areia-200 px-3 text-sm font-semibold hover:border-laranja dark:border-marinho-300 dark:bg-marinho-700">
-            {enviando ? <Loader2 className="size-4 animate-spin" /> : <Paperclip className="size-4" />}
-            {arquivo ? "Anexado" : "PDF ou foto"}
-            <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => tratar(e.target.files?.[0])} disabled={enviando} />
-          </label>
-          <ColarArquivo onArquivo={tratar} desativado={enviando} />
-          {erro && <p className="text-xs text-erro">{erro}</p>}
+          <ZonaDeArquivo
+            onArquivo={tratar}
+            ocupado={enviando}
+            compacta
+            titulo={arquivo ? "Arquivo anexado. Para trocar, arraste outro, escolha ou cole (Ctrl+V)." : "Arraste o documento aqui (PDF ou foto), escolha ou cole um print (Ctrl+V)"}
+          >
+            {erro && <p className="text-xs text-erro">{erro}</p>}
+          </ZonaDeArquivo>
         </div>
       </div>
       <Botao rotulo="Registrar documento" tamanho="pequeno" icone={<Plus />} />

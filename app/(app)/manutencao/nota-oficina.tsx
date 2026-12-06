@@ -1,10 +1,10 @@
 "use client";
 
-import { ColarArquivo } from "@/components/anexar-arquivo";
+import { ZonaDeArquivo } from "@/components/zona-de-arquivo";
 
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { Loader2, Paperclip, Plus, Save } from "lucide-react";
+import { Loader2, Plus, Save } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -108,20 +108,21 @@ export function LeitorNotaOficina({ manutencaoId, plano }: { manutencaoId: strin
       <input type="hidden" name="comprovante_path" value={comprovante ?? ""} />
       {estado.mensagem && <Alerta tom={estado.ok ? "ok" : "erro"}>{estado.mensagem}</Alerta>}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="inline-flex h-12 cursor-pointer items-center gap-2 rounded bg-laranja px-4 text-sm font-semibold text-marinho hover:bg-laranja-700 hover:text-areia">
-          {enviando || lendo ? <Loader2 className="size-4 animate-spin" /> : <Paperclip className="size-4" />}
-          {lendo ? "Lendo a nota…" : enviando ? "Enviando…" : linhas.length > 0 ? "Trocar a nota" : "Ler a nota da oficina (foto, galeria ou PDF)"}
-          <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => tratarArquivo(e.target.files?.[0])} disabled={enviando || lendo} />
-        </label>
-        <ColarArquivo onArquivo={tratarArquivo} desativado={enviando || lendo} />
+      <ZonaDeArquivo
+        onArquivo={tratarArquivo}
+        ocupado={enviando || lendo}
+        textoOcupado={lendo ? "Lendo a nota…" : "Enviando…"}
+        compacta={linhas.length > 0}
+        titulo={linhas.length > 0 ? "Nota lida. Arquivo errado? Arraste outra, escolha ou cole (Ctrl+V) — a leitura nova substitui os itens." : "Arraste a nota da oficina aqui, escolha abaixo ou cole um print (Ctrl+V)"}
+        rodape="O app lê cada linha da nota e sugere o tipo do custo e o item do plano; você confere e lança."
+      >
         {leitura && (
-          <span className="text-xs text-marinho-300">
+          <p className="text-xs text-marinho-300">
             {leitura.fornecedor ?? "nota"} · {linhas.length} {linhas.length === 1 ? "item" : "itens"}
             {total !== null && ` · total ${reais(total)}`} · lido com {Math.round(leitura.confianca * 100)} % de confiança
-          </span>
+          </p>
         )}
-      </div>
+      </ZonaDeArquivo>
       {erro && <Alerta tom="atencao">{erro}</Alerta>}
       {leitura?.cortada && <Alerta tom="atencao">A nota é longa e a leitura pode ter ficado incompleta: confira se todos os itens estão aqui.</Alerta>}
 

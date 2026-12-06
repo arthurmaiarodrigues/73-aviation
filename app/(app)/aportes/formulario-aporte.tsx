@@ -1,10 +1,10 @@
 "use client";
 
-import { ColarArquivo } from "@/components/anexar-arquivo";
+import { ZonaDeArquivo } from "@/components/zona-de-arquivo";
 
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { Loader2, Paperclip, PiggyBank, Trash2 } from "lucide-react";
+import { Loader2, PiggyBank, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -110,14 +110,16 @@ export function FormularioAporte({ socios, hoje, socioLogadoId }: { socios: { id
           <Label htmlFor="descricao">Descrição</Label>
           <Input id="descricao" name="descricao" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="ex.: APORTE MENSAL" className="h-12 uppercase" />
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 sm:col-span-2">
           <Label>Comprovante</Label>
-          <label className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded border border-marinho-100 bg-areia-200 px-4 text-sm font-semibold hover:border-laranja dark:border-marinho-300 dark:bg-marinho-700">
-            {enviando || lendo ? <Loader2 className="size-4 animate-spin" /> : <Paperclip className="size-4" />}
-            {lendo ? "Lendo…" : comprovante ? "Anexado" : "Foto ou PDF"}
-            <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => tratarComprovante(e.target.files?.[0])} disabled={enviando || lendo} />
-          </label>
-          <ColarArquivo onArquivo={tratarComprovante} desativado={enviando || lendo} />
+          <ZonaDeArquivo
+            onArquivo={tratarComprovante}
+            ocupado={enviando || lendo}
+            textoOcupado={lendo ? "Lendo o comprovante…" : "Enviando…"}
+            compacta={Boolean(comprovante)}
+            titulo={comprovante ? "Comprovante anexado. Para trocar, arraste outro, escolha ou cole (Ctrl+V)." : "Arraste o comprovante do PIX ou TED aqui, escolha abaixo ou cole um print (Ctrl+V)"}
+            rodape="O app lê quem pagou, data e valor; você confere."
+          />
           {leitura && <p className="text-xs text-marinho-300">lido do comprovante ({Math.round(leitura.confianca * 100)} %) — confira os campos</p>}
           {aviso && <p className="text-xs text-atencao">{aviso}</p>}
           {leitura?.observacao && <p className="text-xs text-atencao">{leitura.observacao}</p>}

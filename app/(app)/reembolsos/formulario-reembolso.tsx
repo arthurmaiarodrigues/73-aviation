@@ -1,11 +1,11 @@
 "use client";
 
-import { ColarArquivo } from "@/components/anexar-arquivo";
+import { ZonaDeArquivo } from "@/components/zona-de-arquivo";
 
 import { useActionState, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { useEnvioSemLimpar } from "@/lib/use-envio";
-import { Loader2, Paperclip, Receipt } from "lucide-react";
+import { Loader2, Receipt } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -84,16 +84,14 @@ export function FormularioReembolso({
         </label>
       )}
 
-      <div className="rounded-lg border border-dashed border-marinho-300 p-4">
-        <label className="inline-flex h-12 cursor-pointer items-center gap-2 rounded bg-laranja px-4 text-sm font-semibold text-marinho hover:bg-laranja-700 hover:text-areia">
-          {enviando ? <Loader2 className="size-4 animate-spin" /> : <Paperclip className="size-4" />}
-          {enviando ? "Enviando…" : comprovante ? "Trocar nota" : "Anexar nota (foto, galeria ou PDF)"}
-          <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => tratarComprovante(e.target.files?.[0])} disabled={enviando} />
-        </label>
-        <ColarArquivo onArquivo={tratarComprovante} desativado={enviando} />
-        {comprovante && <span className="ml-3 text-xs text-ok">anexada</span>}
-        {erro && <p className="mt-2 text-xs text-erro">{erro}</p>}
-      </div>
+      <ZonaDeArquivo
+        onArquivo={tratarComprovante}
+        ocupado={enviando}
+        compacta={Boolean(comprovante)}
+        titulo={comprovante ? "Nota anexada. Arquivo errado? Arraste outra, escolha ou cole (Ctrl+V)." : "Arraste a nota aqui, escolha abaixo, tire a foto ou cole um print (Ctrl+V)"}
+      >
+        {erro && <p className="text-xs text-erro">{erro}</p>}
+      </ZonaDeArquivo>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">

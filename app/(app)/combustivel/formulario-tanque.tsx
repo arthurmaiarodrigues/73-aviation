@@ -1,10 +1,10 @@
 "use client";
 
-import { ColarArquivo } from "@/components/anexar-arquivo";
+import { ZonaDeArquivo } from "@/components/zona-de-arquivo";
 
 import { useActionState, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { Fuel, Loader2, Paperclip, Trash2 } from "lucide-react";
+import { Fuel, Loader2, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -243,17 +243,18 @@ export function FormularioTanque({
                 ))}
               </Select>
             </div>
-            <div className="sm:col-span-2 rounded-lg border border-dashed border-marinho-300 p-4">
-              <label className="inline-flex h-12 cursor-pointer items-center gap-2 rounded bg-laranja px-4 text-sm font-semibold text-marinho hover:bg-laranja-700 hover:text-areia">
-                {enviando || lendo ? <Loader2 className="size-4 animate-spin" /> : <Paperclip className="size-4" />}
-                {lendo ? "Lendo a nota…" : enviando ? "Enviando…" : comprovante ? "Trocar nota" : "Foto da nota (lê litros e valor)"}
-                <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => tratarComprovante(e.target.files?.[0])} disabled={enviando || lendo} />
-              </label>
-              <ColarArquivo onArquivo={tratarComprovante} desativado={enviando || lendo} />
-              {comprovante && !lendo && <span className="ml-3 text-xs text-ok">anexada</span>}
-              {leitura?.observacao && <p className="mt-2 text-xs text-marinho-300">{leitura.observacao}</p>}
-              {erro && <p className="mt-2 text-xs text-erro">{erro}</p>}
-            </div>
+            <ZonaDeArquivo
+              className="sm:col-span-2"
+              onArquivo={tratarComprovante}
+              ocupado={enviando || lendo}
+              textoOcupado={lendo ? "Lendo a nota…" : "Enviando…"}
+              compacta={Boolean(comprovante)}
+              titulo={comprovante ? "Nota anexada. Arquivo errado? Arraste outra, escolha ou cole (Ctrl+V)." : "Arraste a nota da compra aqui, escolha abaixo ou cole um print (Ctrl+V)"}
+              rodape="O app lê litros, valor e data e mostra o preço por litro."
+            >
+              {leitura?.observacao && <p className="text-xs text-marinho-300">{leitura.observacao}</p>}
+              {erro && <p className="text-xs text-erro">{erro}</p>}
+            </ZonaDeArquivo>
           </>
         )}
 

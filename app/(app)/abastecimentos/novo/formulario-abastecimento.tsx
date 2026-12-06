@@ -1,10 +1,10 @@
 "use client";
 
-import { ColarArquivo } from "@/components/anexar-arquivo";
+import { ZonaDeArquivo } from "@/components/zona-de-arquivo";
 
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { Fuel, Loader2, Paperclip } from "lucide-react";
+import { Fuel, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,20 +96,18 @@ export function FormularioAbastecimento({
       <input type="hidden" name="comprovante_path" value={comprovante ?? ""} />
       {!estado.ok && estado.mensagem && <Alerta tom="erro">{estado.mensagem}</Alerta>}
 
-      <div className="rounded-lg border border-dashed border-marinho-300 p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex h-12 cursor-pointer items-center gap-2 rounded bg-laranja px-4 text-sm font-semibold text-marinho hover:bg-laranja-700 hover:text-areia">
-            {enviando || lendo ? <Loader2 className="size-4 animate-spin" /> : <Paperclip className="size-4" />}
-            {lendo ? "Lendo a nota…" : enviando ? "Enviando…" : comprovante ? "Trocar nota" : "Foto da nota do combustível"}
-            <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => tratarComprovante(e.target.files?.[0])} disabled={enviando || lendo} />
-          </label>
-          <ColarArquivo onArquivo={tratarComprovante} desativado={enviando || lendo} />
-          {comprovante && !lendo && <span className="text-xs text-ok">anexada</span>}
-          {leitura && <span className={`text-xs ${leitura.confianca >= 0.8 ? "text-ok" : "text-atencao"}`}>lida da foto ({Math.round(leitura.confianca * 100)} %) — confira litros e valor</span>}
-        </div>
-        {leitura?.observacao && <p className="mt-2 text-xs text-marinho-300">{leitura.observacao}</p>}
-        {erro && <p className="mt-2 text-xs text-erro">{erro}</p>}
-      </div>
+      <ZonaDeArquivo
+        onArquivo={tratarComprovante}
+        ocupado={enviando || lendo}
+        textoOcupado={lendo ? "Lendo a nota…" : "Enviando…"}
+        compacta={Boolean(comprovante)}
+        titulo={comprovante ? "Nota anexada. Arquivo errado? Arraste outra, escolha ou cole (Ctrl+V)." : "Arraste a nota do combustível aqui, escolha abaixo ou cole um print (Ctrl+V)"}
+        rodape="O app lê litros, valor e data; você confere e lança."
+      >
+        {leitura && <p className={`text-xs ${leitura.confianca >= 0.8 ? "text-ok" : "text-atencao"}`}>lida da foto ({Math.round(leitura.confianca * 100)} %) — confira litros e valor</p>}
+        {leitura?.observacao && <p className="text-xs text-marinho-300">{leitura.observacao}</p>}
+        {erro && <p className="text-xs text-erro">{erro}</p>}
+      </ZonaDeArquivo>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">

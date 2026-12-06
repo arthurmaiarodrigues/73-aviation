@@ -1,10 +1,10 @@
 "use client";
 
-import { ColarArquivo } from "@/components/anexar-arquivo";
+import { ZonaDeArquivo } from "@/components/zona-de-arquivo";
 
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { Loader2, Paperclip, Save } from "lucide-react";
+import { Loader2, Save } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -122,17 +122,16 @@ export function EditarMovimento({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="inline-flex h-12 cursor-pointer items-center gap-2 rounded border border-marinho-300 px-4 text-sm font-semibold hover:border-laranja">
-          {enviando ? <Loader2 className="size-4 animate-spin" /> : <Paperclip className="size-4" />}
-          {comprovante ? "Trocar o comprovante" : "Trocar o comprovante (foto, galeria ou PDF)"}
-          <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => anexar(e.target.files?.[0])} disabled={enviando} />
-        </label>
-        <ColarArquivo onArquivo={anexar} desativado={enviando} />
-        {erro && <span className="text-xs text-erro">{erro}</span>}
-        <span className="ml-auto">
-          <Botao />
-        </span>
+      <ZonaDeArquivo
+        onArquivo={anexar}
+        ocupado={enviando}
+        compacta
+        titulo={comprovante ? "Comprovante novo anexado. Para trocar de novo, arraste, escolha ou cole (Ctrl+V)." : "Trocar o comprovante: arraste o arquivo aqui, escolha ou cole um print (Ctrl+V). Sem arquivo novo, o atual fica."}
+      >
+        {erro && <p className="text-xs text-erro">{erro}</p>}
+      </ZonaDeArquivo>
+      <div className="flex justify-end">
+        <Botao />
       </div>
       <p className="text-xs text-marinho-300">
         {compra
