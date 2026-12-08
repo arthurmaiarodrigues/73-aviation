@@ -14,7 +14,7 @@ import { FotoHorimetro, type EstadoFoto } from "@/components/foto-horimetro";
 import { SeletorAerodromo } from "@/components/seletor-aerodromo";
 import { EscalasSimples } from "@/components/escalas-simples";
 import { NATUREZAS, ROTULO_NATUREZA, ehUsoComum, type NaturezaVoo, type Perfil } from "@/lib/tipos";
-import { horasHm, horimetro as fmtHorimetro, lerNumero, tempoDeVoo } from "@/lib/formato";
+import { horas as fmtHoras, horasHm, horimetro as fmtHorimetro, lerNumero, minutosDeVoo, minutosHm, tempoDeVoo } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 import { salvarVoo, type Resultado } from "../acoes";
 import { DivisaoLancamento } from "./divisao-lancamento";
@@ -126,6 +126,9 @@ export function FormularioVoo({
   const horasVolta = hIniVolta !== null && hFimVolta !== null && hFimVolta >= hIniVolta ? Math.round((hFimVolta - hIniVolta) * 10) / 10 : null;
   const tempoIda = tempoDeVoo(horaDecolagem, horaPouso);
   const tempoVolta = tempoDeVoo(horaDecolagemVolta, horaPousoVolta);
+  // O relógio como ele é (0h15) e, entre parênteses, o décimo que conta (0,3 h).
+  const relogioIda = `${minutosHm(minutosDeVoo(horaDecolagem, horaPouso))} (${fmtHoras(tempoIda)})`;
+  const relogioVolta = `${minutosHm(minutosDeVoo(horaDecolagemVolta, horaPousoVolta))} (${fmtHoras(tempoVolta)})`;
 
   // Tempo de voo já conhecido (relógio) — só para a prévia da divisão.
   const horasDoVoo = Math.round(((tempoIda ?? 0) + (comVolta ? (tempoVolta ?? 0) : 0)) * 10) / 10;
@@ -273,8 +276,8 @@ O voo fica marcado como pendente de horímetro até o administrador conferir.
                   ? "Só decolando? Deixe a volta em branco: o voo fica em aberto e o pouso entra pelo Início."
                   : "É esse tempo, da decolagem ao pouso, que conta para a revisão."
                 : horasIda !== null && Math.abs(tempoIda - horasIda) > 0.2
-                  ? `${horasHm(tempoIda)} no relógio e ${horasHm(horasIda)} no horímetro — confira.`
-                  : `${horasHm(tempoIda)} da decolagem ao pouso.`}
+                  ? `${relogioIda} no relógio e ${fmtHoras(horasIda)} no horímetro — confira.`
+                  : `${relogioIda} da decolagem ao pouso.`}
             </p>
           </div>
         </div>
@@ -364,8 +367,8 @@ O voo fica marcado como pendente de horímetro até o administrador conferir.
                 {tempoVolta === null
                   ? "Da decolagem ao pouso."
                   : horasVolta !== null && Math.abs(tempoVolta - horasVolta) > 0.2
-                    ? `${horasHm(tempoVolta)} no relógio e ${horasHm(horasVolta)} no horímetro — confira.`
-                    : `${horasHm(tempoVolta)} da decolagem ao pouso.`}
+                    ? `${relogioVolta} no relógio e ${fmtHoras(horasVolta)} no horímetro — confira.`
+                    : `${relogioVolta} da decolagem ao pouso.`}
               </p>
             </div>
           </div>

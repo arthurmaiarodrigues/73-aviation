@@ -151,13 +151,29 @@ export function semAcento(texto: string): string {
   return texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 }
 
-/** Tempo da decolagem ao pouso em décimos de hora ("09:15"→"13:06" = 3,9). Pouso "antes" = virou o dia. */
-export function tempoDeVoo(decolagem: string | null, pouso: string | null): number | null {
+/** Minutos exatos da decolagem ao pouso ("16:08"→"16:23" = 15). Pouso "antes" = virou o dia. */
+export function minutosDeVoo(decolagem: string | null, pouso: string | null): number | null {
   if (!decolagem || !pouso) return null;
   const hhmm = /^\d{2}:\d{2}/;
   if (!hhmm.test(decolagem) || !hhmm.test(pouso)) return null;
   const min = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
   let diferenca = min(pouso) - min(decolagem);
   if (diferenca < 0) diferenca += 24 * 60;
-  return Math.round((diferenca / 60) * 10) / 10;
+  return diferenca;
+}
+
+/** Tempo da decolagem ao pouso em décimos de hora ("09:15"→"13:06" = 3,9) — o mesmo arredondamento do banco. */
+export function tempoDeVoo(decolagem: string | null, pouso: string | null): number | null {
+  const m = minutosDeVoo(decolagem, pouso);
+  return m === null ? null : Math.round((m / 60) * 10) / 10;
+}
+
+/**
+ * Minutos → "0h15" (o tempo do relógio, sem arredondar). Não usar
+ * `horasHm(tempoDeVoo(...))`: o décimo já arredondado vira 0h18 num voo de
+ * 15 minutos (08/12/2026, voo de 30/11 SNTF → SN6T).
+ */
+export function minutosHm(minutos: number | null | undefined): string {
+  if (minutos === null || minutos === undefined || !Number.isFinite(minutos)) return "—";
+  return `${Math.floor(minutos / 60)}h${String(minutos % 60).padStart(2, "0")}`;
 }

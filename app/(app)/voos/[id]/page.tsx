@@ -7,7 +7,7 @@ import { exigirSessao } from "@/lib/perfil";
 import { aeronaveAtiva, aerodromosRecentes, listarPilotos, listarSocios } from "@/lib/dados/cadastros";
 import { buscarVoo, trecho, urlDaFoto } from "@/lib/dados/voos";
 import { temChave } from "@/lib/horimetro/ler";
-import { data as fmtData, horas as fmtHoras, horasHm, horimetro as fmtHorimetro, litros as fmtLitros, periodoVoo, tempoDeVoo } from "@/lib/formato";
+import { data as fmtData, horas as fmtHoras, horasHm, horimetro as fmtHorimetro, litros as fmtLitros, minutosDeVoo, minutosHm, periodoVoo } from "@/lib/formato";
 import { ROTULO_NATUREZA } from "@/lib/tipos";
 import { Alerta } from "@/components/ui/alerta";
 import { Badge } from "@/components/ui/badge";
@@ -87,7 +87,7 @@ export default async function PaginaVoo({
             rotulo="Pouso"
             valor={
               voo.hora_pouso
-                ? `${voo.hora_pouso}${tempoDeVoo(voo.hora_decolagem, voo.hora_pouso) !== null ? ` · ${horasHm(tempoDeVoo(voo.hora_decolagem, voo.hora_pouso)!)} no ar` : ""}`
+                ? `${voo.hora_pouso}${minutosDeVoo(voo.hora_decolagem, voo.hora_pouso) !== null ? ` · ${minutosHm(minutosDeVoo(voo.hora_decolagem, voo.hora_pouso))} no ar` : ""}`
                 : "—"
             }
           />
