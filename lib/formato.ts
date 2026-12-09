@@ -107,7 +107,7 @@ export function lerHorasHm(texto: FormDataEntryValue | string | null | undefined
   if (m) {
     const min = Number(m[2]);
     if (min >= 60) return null;
-    return Math.round((Number(m[1]) + min / 60) * 10) / 10;
+    return decimosDaTabela(Number(m[1]) * 60 + min);
   }
   return lerNumero(t);
 }
@@ -162,10 +162,22 @@ export function minutosDeVoo(decolagem: string | null, pouso: string | null): nu
   return diferenca;
 }
 
-/** Tempo da decolagem ao pouso em décimos de hora ("09:15"→"13:06" = 3,9) — o mesmo arredondamento do banco. */
+/**
+ * Minutos → décimos de hora pela TABELA DE CONVERSÃO do diário de bordo
+ * (a do papel, 08/12/2026): 0–3 min = 0,0 · 4–9 = 0,1 · 10–15 = 0,2 ·
+ * 16–21 = 0,3 · 22–27 = 0,4 · 28–33 = 0,5 · 34–39 = 0,6 · 40–45 = 0,7 ·
+ * 46–51 = 0,8 · 52–57 = 0,9 · 58–59 = hora seguinte. Em conta: piso de
+ * (minutos + 2) ÷ 6. Difere do arredondamento comum em 3, 9, 15, 21… min
+ * (15 min = 0,2 h, não 0,3). O banco usa a mesma regra (`decimos_da_tabela`, v52).
+ */
+export function decimosDaTabela(minutos: number): number {
+  return Math.floor((minutos + 2) / 6) / 10;
+}
+
+/** Tempo da decolagem ao pouso em décimos de hora pela tabela ("14:28"→"15:57" = 1h29 = 1,5). */
 export function tempoDeVoo(decolagem: string | null, pouso: string | null): number | null {
   const m = minutosDeVoo(decolagem, pouso);
-  return m === null ? null : Math.round((m / 60) * 10) / 10;
+  return m === null ? null : decimosDaTabela(m);
 }
 
 /**
