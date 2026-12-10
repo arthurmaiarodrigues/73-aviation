@@ -172,6 +172,14 @@ async function partesDosVoos(supabase: Awaited<ReturnType<typeof criarClienteSer
   return partes;
 }
 
+/** `socio` da URL (pode vir repetido) → filtro. "SOCIEDADE" só vale sozinho. */
+export function filtroDeSocios(daUrl: string | string[] | undefined): Pick<FiltroVoos, "socio" | "socios"> {
+  const marcados = [...new Set([daUrl ?? []].flat().filter(Boolean))];
+  if (marcados.length <= 1) return { socio: marcados[0] };
+  const ids = marcados.filter((s) => s !== "SOCIEDADE");
+  return ids.length === 1 ? { socio: ids[0] } : { socios: ids };
+}
+
 /** Os sócios escolhidos no filtro (um ou vários); vazio = todos ou só a sociedade. */
 export function sociosDoFiltro(filtro: FiltroVoos): string[] {
   if (filtro.socios?.length) return filtro.socios;
@@ -213,6 +221,9 @@ export async function listarVoos(aeronaveId: string, filtro: FiltroVoos = {}, li
   if (!filtro.comPartes && !pelaParte) return voos;
   const partes = await partesDosVoos(supabase, aeronaveId, filtro.de, filtro.ate);
   for (const v of voos) v.partes = partes.get(v.id) ?? {};
+  // "Só os por conta deles": cada voo conta só para o sócio em cujo nome foi lançado (com vários
+  // marcados, o voo dividido de um não pode entrar também no total do outro).
+  if (filtro.soPorConta && escolhidos.length > 0) for (const v of voos) v.partes = v.socio_id && v.socio_id in v.partes ? { [v.socio_id]: v.partes[v.socio_id] } : {};
   if (pelaParte) {
     voos = voos.filter((v) => escolhidos.some((s) => v.socio_id === s || s in v.partes)).slice(0, limite);
   }

@@ -97,13 +97,11 @@ function pintar(linha: ExcelJS.Row, colunas: number, cor: string) {
  * quebravam em duas linhas. Sai sem combustível, pousos e observação, com
  * cabeçalhos curtos; o Excel continua completo.
  */
-export function planilhaDosVoos(lidos: VooLinha[], socios: Socio[], filtro: FiltroVoos, paraPdf = false, agrupar: Agrupar = "", estadias: Estadia[] = []) {
+export function planilhaDosVoos(voos: VooLinha[], socios: Socio[], filtro: FiltroVoos, paraPdf = false, agrupar: Agrupar = "", estadias: Estadia[] = []) {
   const ids = sociosDoFiltro(filtro);
   const escolhidos = socios.filter((s) => ids.includes(s.id)).sort((a, b) => a.apelido.localeCompare(b.apelido, "pt-BR"));
-  // "Só os por conta deles": cada voo conta só para o sócio em cujo nome foi lançado (com vários
-  // marcados, o voo dividido de um não pode entrar também no total do outro).
+  // "Só os por conta deles": as partes já vêm só com a do dono (listarVoos); os dias, idem.
   const soDoDono = Boolean(filtro.soPorConta) && escolhidos.length > 0;
-  const voos = soDoDono ? lidos.map((v) => ({ ...v, partes: Object.fromEntries(Object.entries(v.partes).filter(([id]) => id === v.socio_id)) })) : lidos;
   const porVoo = diasPorVoo(estadias, filtro.de, filtro.ate);
   const diasDoVoo = (v: VooLinha, s: Socio) => (soDoDono && v.socio_id !== s.id ? 0 : (porVoo.get(v.id)?.get(s.id) ?? 0));
   /** Dias de um sócio numa lista de voos: a soma dos dias de cada voo, como as horas. */

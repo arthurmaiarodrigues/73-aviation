@@ -4,7 +4,7 @@ import { Camera } from "lucide-react";
 
 import { exigirSessao } from "@/lib/perfil";
 import { aeronaveAtiva, listarAerodromos, listarSocios } from "@/lib/dados/cadastros";
-import { listarVoos, periodoDoFiltro, trecho, type FiltroVoos } from "@/lib/dados/voos";
+import { filtroDeSocios, listarVoos, periodoDoFiltro, sociosDoFiltro, trecho, type FiltroVoos } from "@/lib/dados/voos";
 import { atalhosDePeriodo } from "@/lib/dados/atalhos-periodo";
 import { horas as fmtHoras, horimetro as fmtHorimetro, litros as fmtLitros, periodoVoo } from "@/lib/formato";
 import { NATUREZAS, ROTULO_NATUREZA } from "@/lib/tipos";
@@ -17,13 +17,14 @@ import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha, T
 
 export const metadata: Metadata = { title: "Voos" };
 
-export default async function PaginaVoos({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function PaginaVoos({ searchParams }: { searchParams: Promise<Partial<Record<"conta" | "mes" | "de" | "ate" | "natureza" | "aerodromo" | "pendentes" | "apagado", string>> & { socio?: string | string[] }> }) {
   const busca = await searchParams;
   await exigirSessao();
   const aeronave = await aeronaveAtiva();
 
+  // Um ou mais sócios: a URL repete `socio`.
   const filtro: FiltroVoos = {
-    socio: busca.socio || undefined,
+    ...filtroDeSocios(busca.socio),
     soPorConta: busca.conta === "1",
     ...periodoDoFiltro({ mes: busca.mes, de: busca.de, ate: busca.ate }),
     natureza: busca.natureza || undefined,
@@ -38,11 +39,15 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
   const atalhos = await atalhosDePeriodo(aeronave.id);
 
   const totalHoras = voos.reduce((s, v) => s + v.horas, 0);
-  // Um sócio escolhido: a coluna "Parte de FULANO" soma o mesmo que o Fechamento.
-  const doSocio = filtro.socio && filtro.socio !== "SOCIEDADE" ? (socios.find((s) => s.id === filtro.socio) ?? null) : null;
-  const totalParte = doSocio ? Math.round(voos.reduce((s, v) => s + (v.partes[doSocio.id] ?? 0), 0) * 10) / 10 : 0;
-  const porConta = doSocio ? Math.round(voos.filter((v) => v.socio_id === doSocio.id && v.divisao.length === 0).reduce((s, v) => s + (v.partes[doSocio.id] ?? 0), 0) * 10) / 10 : 0;
-  const colunas = doSocio ? 11 : 10;
+  // Sócios escolhidos: a coluna "Parte de FULANO" soma o mesmo que o Fechamento.
+  const escolhidos = sociosDoFiltro(filtro);
+  const marcados = escolhidos.length > 0 ? escolhidos : filtro.socio ? [filtro.socio] : [];
+  const somaDaParte = (id: string, lista = voos) => Math.round(lista.reduce((t, v) => t + (v.partes[id] ?? 0), 0) * 10) / 10;
+  const dosSocios = socios
+    .filter((s) => escolhidos.includes(s.id))
+    .map((socio) => ({ socio, parte: somaDaParte(socio.id), porConta: somaDaParte(socio.id, voos.filter((v) => v.socio_id === socio.id && v.divisao.length === 0)) }));
+  const comParteNosComuns = filtro.soPorConta ? [] : dosSocios.filter((d) => d.parte !== d.porConta);
+  const colunas = 10 + dosSocios.length;
 
   return (
     <div className="space-y-6">
@@ -51,12 +56,12 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
           <h1 className="text-2xl font-semibold">Voos</h1>
           <p className="text-sm text-marinho-300">
             {aeronave.matricula} · {voos.length} voo{voos.length === 1 ? "" : "s"} · {fmtHoras(totalHoras)}
-            {doSocio ? (
-              <>
+            {dosSocios.map((d) => (
+              <span key={d.socio.id}>
                 {" "}
-                · <strong className="text-marinho dark:text-areia">parte de {doSocio.apelido}: {fmtHoras(totalParte)}</strong>
-              </>
-            ) : null}
+                · <strong className="text-marinho dark:text-areia">parte de {d.socio.apelido}: {fmtHoras(d.parte)}</strong>
+              </span>
+            ))}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -64,7 +69,7 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
             socios={socios.map((s) => ({ valor: s.id, rotulo: s.apelido }))}
             naturezas={NATUREZAS.map((n) => ({ valor: n, rotulo: ROTULO_NATUREZA[n] }))}
             atalhos={atalhos}
-            atual={{ socio: busca.socio, conta: busca.conta, mes: busca.mes, de: busca.mes ? undefined : busca.de, ate: busca.mes ? undefined : busca.ate, natureza: busca.natureza, aerodromo: busca.aerodromo, pendentes: busca.pendentes }}
+            atual={{ socios: marcados, conta: busca.conta, mes: busca.mes, de: busca.mes ? undefined : busca.de, ate: busca.mes ? undefined : busca.ate, natureza: busca.natureza, aerodromo: busca.aerodromo, pendentes: busca.pendentes }}
           />
         <Button asChild>
           <Link href="/voos/novo">
@@ -74,9 +79,13 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
         </div>
       </div>
 
-      {doSocio && !filtro.soPorConta && totalParte !== porConta ? (
+      {comParteNosComuns.length > 0 ? (
         <Alerta tom="info">
-          {doSocio.apelido}: {fmtHoras(porConta)} nos voos por conta dele + {fmtHoras(Math.round((totalParte - porConta) * 10) / 10)} da parte dele nos voos da sociedade, translados, voos de teste e voos divididos = <strong>{fmtHoras(totalParte)}</strong>, o mesmo que o Fechamento conta.
+          {comParteNosComuns.map((d) => (
+            <p key={d.socio.id}>
+              {d.socio.apelido}: {fmtHoras(d.porConta)} nos voos por conta dele + {fmtHoras(Math.round((d.parte - d.porConta) * 10) / 10)} da parte dele nos voos da sociedade, translados, voos de teste e voos divididos = <strong>{fmtHoras(d.parte)}</strong>, o mesmo que o Fechamento conta.
+            </p>
+          ))}
         </Alerta>
       ) : null}
 
@@ -87,17 +96,18 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
         campos={[
           {
             nome: "socio",
-            rotulo: "Sócio",
-            tipo: "select",
-            valor: busca.socio,
-            opcoes: [{ valor: "SOCIEDADE", rotulo: "Sociedade" }, ...socios.map((s) => ({ valor: s.id, rotulo: s.apelido }))],
+            rotulo: "Sócios (marque um ou mais)",
+            tipo: "varios",
+            todos: "Todos os sócios",
+            valores: marcados,
+            opcoes: [...socios.map((s) => ({ valor: s.id, rotulo: s.apelido })), { valor: "SOCIEDADE", rotulo: "Só os da sociedade", sozinha: true }],
           },
           {
             nome: "conta",
-            rotulo: "Voos do sócio",
+            rotulo: "Voos dos sócios marcados",
             tipo: "select",
             valor: busca.conta,
-            opcoes: [{ valor: "1", rotulo: "Só os por conta dele" }],
+            opcoes: [{ valor: "1", rotulo: "Só os por conta deles" }],
           },
           { nome: "mes", rotulo: "Mês", tipo: "month", valor: busca.mes },
           { nome: "de", rotulo: "De", tipo: "date", valor: busca.de },
@@ -117,7 +127,11 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
             <Cabecalho numerico>Horím. inicial</Cabecalho>
             <Cabecalho numerico>Horím. final</Cabecalho>
             <Cabecalho numerico>Horas</Cabecalho>
-            {doSocio ? <Cabecalho numerico>Parte de {doSocio.apelido}</Cabecalho> : null}
+            {dosSocios.map((d) => (
+              <Cabecalho key={d.socio.id} numerico>
+                Parte de {d.socio.apelido}
+              </Cabecalho>
+            ))}
             <Cabecalho numerico>Comb. ini.</Cabecalho>
             <Cabecalho numerico>Comb. fim</Cabecalho>
             <Cabecalho>Natureza</Cabecalho>
@@ -154,7 +168,11 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
                 <Celula numerico>{fmtHorimetro(v.horimetro_inicial)}</Celula>
                 <Celula numerico>{fmtHorimetro(v.horimetro_final)}</Celula>
                 <Celula numerico className="font-semibold">{fmtHoras(v.horas)}</Celula>
-                {doSocio ? <Celula numerico className="font-semibold text-laranja-700">{fmtHoras(v.partes[doSocio.id] ?? 0)}</Celula> : null}
+                {dosSocios.map((d) => (
+                  <Celula key={d.socio.id} numerico className="font-semibold text-laranja-700">
+                    {fmtHoras(v.partes[d.socio.id] ?? 0)}
+                  </Celula>
+                ))}
                 <Celula numerico>{fmtLitros(v.combustivel_inicial_l)}</Celula>
                 <Celula numerico>{fmtLitros(v.combustivel_final_l)}</Celula>
                 <Celula className="whitespace-nowrap text-marinho-300">{ROTULO_NATUREZA[v.natureza]}</Celula>
@@ -170,7 +188,11 @@ export default async function PaginaVoos({ searchParams }: { searchParams: Promi
             <tr>
               <Celula colSpan={5}>Total</Celula>
               <Celula numerico>{fmtHoras(totalHoras)}</Celula>
-              {doSocio ? <Celula numerico className="text-laranja-700">{fmtHoras(totalParte)}</Celula> : null}
+              {dosSocios.map((d) => (
+                <Celula key={d.socio.id} numerico className="text-laranja-700">
+                  {fmtHoras(d.parte)}
+                </Celula>
+              ))}
               <Celula colSpan={4} />
             </tr>
           </TabelaRodape>

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { usuarioDaSessao } from "@/lib/perfil";
 import { aeronaveAtiva, listarSocios } from "@/lib/dados/cadastros";
-import { listarVoos, periodoDoFiltro, type FiltroVoos } from "@/lib/dados/voos";
+import { filtroDeSocios, listarVoos, periodoDoFiltro, type FiltroVoos } from "@/lib/dados/voos";
 import { estadiasDoAviao } from "@/lib/dados/dias-com-aviao";
 import { AGRUPAMENTOS, planilhaDosVoos, type Agrupar } from "@/lib/dados/voos-exportar";
 import { responderPlanilha } from "@/lib/dados/responder-planilha";
@@ -22,10 +22,8 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const p = (k: string) => url.searchParams.get(k) || undefined;
-  const marcados = [...new Set(url.searchParams.getAll("socio").filter(Boolean))];
   const filtro: FiltroVoos = {
-    socio: marcados.length === 1 ? marcados[0] : undefined,
-    socios: marcados.length > 1 ? marcados.filter((s) => s !== "SOCIEDADE") : undefined,
+    ...filtroDeSocios(url.searchParams.getAll("socio")),
     soPorConta: p("conta") === "1",
     ...periodoDoFiltro({ mes: p("mes"), de: p("de"), ate: p("ate") }),
     natureza: p("natureza"),

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { MarcarVarios } from "@/components/marcar-varios";
 import { baixarPdf } from "@/lib/baixar-pdf";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +29,7 @@ const AGRUPAR: { valor: Agrupar; rotulo: string; explica: string }[] = [
   { valor: "SOCIO_MES", rotulo: "Sócio e mês", explica: "Cada sócio mês a mês, com o total do mês e o do sócio." },
 ];
 
-export type FiltrosDaTela = { socio?: string; conta?: string; mes?: string; de?: string; ate?: string; natureza?: string; aerodromo?: string; pendentes?: string };
+export type FiltrosDaTela = { socios?: string[]; conta?: string; mes?: string; de?: string; ate?: string; natureza?: string; aerodromo?: string; pendentes?: string };
 
 export type AtalhoPeriodo = { rotulo: string; de: string; ate: string };
 
@@ -51,8 +52,7 @@ function mesAtual() {
 
 function Janela({ socios, naturezas, atual, atalhos, aoFechar }: { socios: Opcao[]; naturezas: Opcao[]; atual: FiltrosDaTela; atalhos: AtalhoPeriodo[]; aoFechar: () => void }) {
   // Vazio = todos os sócios. "Só os da sociedade" não combina com sócio marcado.
-  const [marcados, setMarcados] = useState<string[]>(atual.socio && atual.socio !== "SOCIEDADE" ? [atual.socio] : []);
-  const [sociedade, setSociedade] = useState(atual.socio === "SOCIEDADE");
+  const [marcados, setMarcados] = useState<string[]>(atual.socios ?? []);
   const [soPorConta, setSoPorConta] = useState(atual.conta === "1");
   const [periodo, setPeriodo] = useState<Periodo>(atual.mes ? "MES" : atual.de || atual.ate ? "INTERVALO" : "TUDO");
   const [mes, setMes] = useState(atual.mes ?? mesAtual());
@@ -70,16 +70,12 @@ function Janela({ socios, naturezas, atual, atalhos, aoFechar }: { socios: Opcao
   }, [aoFechar]);
 
   const varios = marcados.length > 1;
-  function alternar(id: string) {
-    setSociedade(false);
-    setMarcados((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
-  }
+  const temSocio = marcados.some((id) => id !== "SOCIEDADE");
   const invertido = periodo === "INTERVALO" && Boolean(de && ate && de > ate);
 
   const consulta = new URLSearchParams();
-  if (sociedade) consulta.set("socio", "SOCIEDADE");
   for (const id of marcados) consulta.append("socio", id);
-  if (marcados.length > 0 && soPorConta) consulta.set("conta", "1");
+  if (temSocio && soPorConta) consulta.set("conta", "1");
   if (periodo === "MES" && mes) consulta.set("mes", mes);
   if (periodo === "INTERVALO") {
     if (de) consulta.set("de", de);
@@ -129,19 +125,10 @@ function Janela({ socios, naturezas, atual, atalhos, aoFechar }: { socios: Opcao
         <div className="mt-4 space-y-4">
           <fieldset>
             <legend className="text-xs font-medium">Sócios (marque um ou mais)</legend>
-            <div className="mt-1 flex flex-wrap gap-2">
-              {[
-                { id: "TODOS", rotulo: "Todos os sócios", marcado: !sociedade && marcados.length === 0, aoMudar: () => { setSociedade(false); setMarcados([]); } },
-                ...socios.map((s) => ({ id: s.valor, rotulo: s.rotulo, marcado: marcados.includes(s.valor), aoMudar: () => alternar(s.valor) })),
-                { id: "SOCIEDADE", rotulo: "Só os voos por conta da sociedade", marcado: sociedade, aoMudar: () => { setSociedade(!sociedade); setMarcados([]); } },
-              ].map((o) => (
-                <label key={o.id} className={cn("cursor-pointer rounded border px-3 py-2 text-sm", o.marcado ? "border-laranja bg-laranja/5 font-medium" : "border-marinho-100 dark:border-marinho-300")}>
-                  <input type="checkbox" className="mr-2" checked={o.marcado} onChange={o.aoMudar} />
-                  {o.rotulo}
-                </label>
-              ))}
+            <div className="mt-1">
+              <MarcarVarios todos="Todos os sócios" opcoes={[...socios, { valor: "SOCIEDADE", rotulo: "Só os voos por conta da sociedade", sozinha: true }]} valor={marcados} aoMudar={setMarcados} />
             </div>
-            {marcados.length > 0 ? (
+            {temSocio ? (
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 {[
                   { marcado: !soPorConta, aoMarcar: () => setSoPorConta(false), rotulo: varios ? "Todos em que eles têm parte" : "Todos em que ele tem parte", explica: `Os ${varios ? "deles" : "dele"}, os da sociedade (translado, teste) e os divididos — como no Fechamento.` },

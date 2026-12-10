@@ -6,22 +6,33 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { BotaoPdf } from "@/components/botao-pdf";
+import { CampoVarios, type OpcaoDeMarcar } from "@/components/marcar-varios";
 import { AtalhosDoFiltro, type AtalhoDoFiltro } from "@/components/atalhos-do-filtro";
 
 export type OpcaoFiltro = { valor: string; rotulo: string };
 
 export type CampoFiltro =
   | { nome: string; rotulo: string; tipo: "select"; opcoes: OpcaoFiltro[]; valor?: string }
+  /** Caixas de marcar um ou mais, na largura toda; a URL repete o nome. `todos` = rótulo de nenhuma marcada. */
+  | { nome: string; rotulo: string; tipo: "varios"; opcoes: OpcaoDeMarcar[]; todos: string; valores: string[] }
   | { nome: string; rotulo: string; tipo: "date" | "month" | "text"; valor?: string; dica?: string };
 
 /** Barra de filtros GET: a URL é o estado — dá para mandar o link por WhatsApp. */
 /** `atalhos`: Trimestre, Ano, ciclos das revisões — preenchem o De/Até (campos `de` e `ate`) e filtram. */
 export function Filtros({ campos, hrefExportar, hrefLimpar, atalhos = [] }: { campos: CampoFiltro[]; hrefExportar?: string; hrefLimpar: string; atalhos?: AtalhoDoFiltro[] }) {
-  const valor = (nome: string) => campos.find((c) => c.nome === nome)?.valor;
+  const valor = (nome: string) => {
+    const c = campos.find((x) => x.nome === nome);
+    return c && c.tipo !== "varios" ? c.valor : undefined;
+  };
   const comDatas = campos.some((c) => c.nome === "de") && campos.some((c) => c.nome === "ate");
   return (
     <form method="get" className="flex flex-wrap items-end gap-3 rounded-lg border border-marinho-100 bg-areia-200 p-4 dark:border-marinho-300 dark:bg-marinho-700">
-      {campos.map((c) => (
+      {campos.map((c) => c.tipo === "varios" ? (
+        <fieldset key={c.nome} className="w-full">
+          <legend className="mb-1 text-xs font-medium">{c.rotulo}</legend>
+          <CampoVarios key={c.valores.join()} nome={c.nome} opcoes={c.opcoes} todos={c.todos} inicial={c.valores} />
+        </fieldset>
+      ) : (
         <div key={c.nome} className="min-w-36 flex-1 space-y-1">
           <Label htmlFor={`f-${c.nome}`} className="text-xs">
             {c.rotulo}
