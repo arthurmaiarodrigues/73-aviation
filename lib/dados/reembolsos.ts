@@ -2,6 +2,7 @@ import "server-only";
 
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { semAcento } from "@/lib/formato";
+import { emLista, soIds } from "@/lib/marcados";
 
 /** Filtros da tela /reembolsos (somam ao recorte do perfil). */
 export type FiltroReembolsos = {
@@ -12,8 +13,8 @@ export type FiltroReembolsos = {
   q?: string;
   de?: string;
   ate?: string;
-  /** id do sócio (só os dele, DIRETO) ou TODOS (os de todos os sócios). */
-  socio?: string;
+  /** ids de sócio (só os dele, DIRETO) e/ou TODOS (os divididos entre os sócios). Vale qualquer um dos marcados. */
+  socios?: string[];
   /** A_PAGAR ou PAGO. */
   situacao?: string;
   categoria?: string;
@@ -86,8 +87,9 @@ export async function listarReembolsos(aeronaveId: string, filtro: FiltroReembol
   if (filtro.de) q = q.gte("data", filtro.de);
   if (filtro.ate) q = q.lte("data", filtro.ate);
   if (filtro.categoria) q = q.eq("categoria_id", Number(filtro.categoria));
-  if (filtro.socio === "TODOS") q = q.is("socio_direto_id", null);
-  else if (filtro.socio) q = q.eq("socio_direto_id", filtro.socio);
+  const ids = soIds(filtro.socios ?? []).join(",");
+  const conta = [...(filtro.socios?.includes("TODOS") ? ["socio_direto_id.is.null"] : []), ...(ids ? [`socio_direto_id.in.(${ids})`] : [])];
+  if (conta.length > 0) q = q.or(conta.join(","));
   if (filtro.situacao === "A_PAGAR") q = q.is("reembolsado_em", null);
   else if (filtro.situacao === "PAGO") q = q.filter("reembolsado_em", "not.is", "null");
   // `despesas.busca` = descrição + observação + cidade, caixa alta e sem acento
@@ -124,6 +126,12 @@ export async function listarReembolsos(aeronaveId: string, filtro: FiltroReembol
     comprovantesPagos: (d.reembolso_pagamentos ?? []).map((p) => ({ socio_id: p.socio_id, caminho: p.comprovante_path })),
     pix: d.pilotos?.pix ?? null,
   }));
+}
+
+/** "divididos entre os sócios + só ARTHUR e CAETANO" — o filtro por conta de quem, escrito no papel. */
+export function rotuloPorConta(marcados: string[], socios: { id: string; apelido: string }[]): string | null {
+  const nomes = emLista(socios.filter((s) => marcados.includes(s.id)).map((s) => s.apelido));
+  return [marcados.includes("TODOS") ? "divididos entre os sócios" : null, nomes ? `só ${nomes}` : null].filter(Boolean).join(" + ") || null;
 }
 
 /** Quanto cada sócio ainda deve ao piloto, somando as partes não pagas. */

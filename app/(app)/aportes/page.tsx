@@ -10,23 +10,25 @@ import { data as fmtData, hoje, reais } from "@/lib/formato";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Filtros } from "@/components/filtros";
 import { camposPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
+import { marcadosDaUrl } from "@/lib/marcados";
 import { podeLancar } from "@/lib/tipos";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha, TabelaRodape } from "@/components/ui/tabela";
 import { BotaoApagarAporte, FormularioAporte } from "./formulario-aporte";
 
 export const metadata: Metadata = { title: "Aportes" };
 
-export default async function PaginaAportes({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string; socio?: string }> }) {
+export default async function PaginaAportes({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string; socio?: string | string[] }> }) {
   const busca = await searchParams;
   const periodo = lerPeriodo(busca);
+  const marcados = marcadosDaUrl(busca.socio);
   const usuario = await exigirValores();
   const atalhos = await atalhosDePeriodo((await aeronaveAtiva()).id, { revisoes: false });
   const [socios, todos, caixa] = await Promise.all([listarSocios({ somenteAtivos: true }), listarAportes(), saldoDoCaixa()]);
-  const aportes = todos.filter((a) => noPeriodo(a.data, periodo) && (!busca.socio || a.socio_id === busca.socio));
+  const aportes = todos.filter((a) => noPeriodo(a.data, periodo) && (marcados.length === 0 || marcados.includes(a.socio_id)));
   const rotulo = rotuloPeriodo(periodo);
   const urls = await Promise.all(aportes.map((a) => urlDoComprovante(a.comprovante_path)));
 
-  const porSocio = socios.map((s) => ({ apelido: s.apelido, total: aportes.filter((a) => a.socio_id === s.id).reduce((t, a) => t + a.valor, 0) }));
+  const porSocio = socios.filter((s) => marcados.length === 0 || marcados.includes(s.id)).map((s) => ({ apelido: s.apelido, total: aportes.filter((a) => a.socio_id === s.id).reduce((t, a) => t + a.valor, 0) }));
   const total = aportes.reduce((t, a) => t + a.valor, 0);
 
   return (
@@ -73,14 +75,14 @@ export default async function PaginaAportes({ searchParams }: { searchParams: Pr
           titulo="Exportar os aportes"
           descricao="A lista dos aportes, o total por sócio e o caixa de hoje."
           periodo={{ modo: "intervalo", atalhos, de: periodo.de ?? undefined, ate: periodo.ate ?? undefined }}
-          campos={[{ nome: "socio", rotulo: "Sócio", tipo: "select", todos: "Todos os sócios", valor: busca.socio, opcoes: socios.map((s) => ({ valor: s.id, rotulo: s.apelido })) }]}
+          campos={[{ nome: "socio", rotulo: "Sócios (marque um ou mais)", tipo: "varios", todos: "Todos os sócios", valores: marcados, opcoes: socios.map((s) => ({ valor: s.id, rotulo: s.apelido })) }]}
         />
       </div>
       <Filtros atalhos={atalhos}
         hrefLimpar="/aportes"
         campos={[
+          { nome: "socio", rotulo: "Sócios (marque um ou mais)", tipo: "varios", todos: "Todos os sócios", valores: marcados, opcoes: socios.map((s) => ({ valor: s.id, rotulo: s.apelido })) },
           ...camposPeriodo(periodo),
-          { nome: "socio", rotulo: "Sócio", tipo: "select", valor: busca.socio, opcoes: socios.map((s) => ({ valor: s.id, rotulo: s.apelido })) },
         ]}
       />
       {rotulo && <p className="-mt-6 text-sm text-marinho-300">Aportes {rotulo}: {aportes.length} · {reais(total)}</p>}
@@ -99,7 +101,7 @@ export default async function PaginaAportes({ searchParams }: { searchParams: Pr
           {aportes.length === 0 && (
             <TabelaLinha>
               <Celula colSpan={5} className="py-10 text-center text-marinho-300">
-                {rotulo || busca.socio ? "Nenhum aporte com esse filtro." : "Nenhum aporte ainda."}
+                {rotulo || marcados.length > 0 ? "Nenhum aporte com esse filtro." : "Nenhum aporte ainda."}
               </Celula>
             </TabelaLinha>
           )}

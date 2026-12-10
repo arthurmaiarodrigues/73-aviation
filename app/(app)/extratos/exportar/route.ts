@@ -8,6 +8,7 @@ import { DATA_BR, MOEDA, adicionarTotal, dataExcel, formatarCabecalho, nomeArqui
 import { responderPlanilha } from "@/lib/dados/responder-planilha";
 import { reais } from "@/lib/formato";
 import { lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
+import { emLista, marcadosDaUrl } from "@/lib/marcados";
 import { veDados } from "@/lib/tipos";
 
 export const runtime = "nodejs";
@@ -22,19 +23,20 @@ const ROTULO_TIPO: Record<string, string> = {
 
 /**
  * Extrato do sócio em Excel ou PDF (06/12/2026, Arthur: "coloca o PDF também
- * no extrato dos sócios"). `socio` = um sócio, ou TODOS (uma aba por sócio
- * com movimento). Com período: linha do saldo que vinha de antes, os
+ * no extrato dos sócios"). `socio` = um ou mais (repetido); nenhum ou TODOS =
+ * todos com movimento. Mais de um: resumo e uma aba por sócio. Com período: linha do saldo que vinha de antes, os
  * lançamentos dentro dele com o saldo correndo e o saldo no fim.
  */
 export async function GET(request: Request) {
   const busca = new URL(request.url).searchParams;
   const periodo = lerPeriodo({ de: busca.get("de") ?? undefined, ate: busca.get("ate") ?? undefined });
-  const pedido = busca.get("socio") ?? "";
+  const marcados = marcadosDaUrl(busca.getAll("socio"));
+  const todos = marcados.length === 0 || marcados.includes("TODOS");
   const { user, usuario } = await usuarioDaSessao();
   if (!user || !usuario?.ativo || !veDados(usuario.perfil)) return NextResponse.json({ erro: "Sem acesso." }, { status: 403 });
 
   const socios = await listarSocios();
-  const escolhidos = pedido === "TODOS" ? socios : socios.filter((s) => s.id === pedido);
+  const escolhidos = todos ? socios : socios.filter((s) => marcados.includes(s.id));
   if (escolhidos.length === 0) return new NextResponse("Escolha o sócio do extrato.", { status: 400 });
 
   const extratos = await Promise.all(escolhidos.map(async (s) => ({ socio: s, linhas: await extratoDoSocio(s.id) })));
@@ -42,9 +44,9 @@ export async function GET(request: Request) {
   const wb = new ExcelJS.Workbook();
   wb.creator = "73 Aviation";
   const resumos: string[] = [];
-  const todos = pedido === "TODOS";
-  // Todos os sócios: a primeira aba é o resumo (uma linha por sócio); cada sócio vem depois.
-  const wsResumo = todos ? wb.addWorksheet("RESUMO") : null;
+  const varios = escolhidos.length > 1;
+  // Mais de um sócio: a primeira aba é o resumo (uma linha por sócio); cada sócio vem depois.
+  const wsResumo = varios ? wb.addWorksheet("RESUMO") : null;
   const tabelaResumo: { socio: string; anterior: number; creditos: number; debitos: number; final: number }[] = [];
 
   for (const { socio, linhas: completo } of extratos) {
@@ -105,7 +107,7 @@ export async function GET(request: Request) {
     adicionarTotal(wsResumo, ["TOTAL", ...(periodo.de ? [soma("anterior")] : []), soma("creditos"), soma("debitos"), soma("final")]);
   }
 
-  const assunto = pedido === "TODOS" ? "EXTRATO DOS SÓCIOS" : `EXTRATO ${escolhidos[0].apelido}`;
-  const subtitulos = [`Período: ${rotulo ?? "desde o início"}`, ...(todos ? [] : resumos)];
+  const assunto = todos ? "EXTRATO DOS SÓCIOS" : `EXTRATO ${emLista(escolhidos.map((s) => s.apelido))}`;
+  const subtitulos = [`Período: ${rotulo ?? "desde o início"}`, ...(varios ? [] : resumos)];
   return responderPlanilha(request, wb, nomeArquivo(`${assunto}${rotulo ? ` ${rotulo.replaceAll("/", "-")}` : ""}`), subtitulos, `${assunto} · PP-ZNM`);
 }

@@ -8,6 +8,7 @@ import { exigirValores } from "@/lib/perfil";
 import { aeronaveAtiva, listarCategorias, listarSocios } from "@/lib/dados/cadastros";
 import { listarDespesas, type FiltroDespesas } from "@/lib/dados/financeiro";
 import { data as fmtData, reais } from "@/lib/formato";
+import { marcadosDaUrl } from "@/lib/marcados";
 import { CRITERIOS, ROTULO_CRITERIO } from "@/lib/tipos";
 import { Alerta } from "@/components/ui/alerta";
 import { Badge } from "@/components/ui/badge";
@@ -17,23 +18,25 @@ import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha, T
 
 export const metadata: Metadata = { title: "Despesas" };
 
-export default async function PaginaDespesas({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function PaginaDespesas({ searchParams }: { searchParams: Promise<Partial<Record<"q" | "de" | "ate" | "categoria" | "criterio" | "status" | "apagada", string>> & { socio?: string | string[] }> }) {
   const busca = await searchParams;
   await exigirValores();
   const aeronave = await aeronaveAtiva();
   const atalhos = await atalhosDePeriodo(aeronave.id);
 
+  const marcados = marcadosDaUrl(busca.socio);
   const filtro: FiltroDespesas = {
     q: busca.q || undefined,
     de: busca.de || undefined,
     ate: busca.ate || undefined,
     categoria: busca.categoria || undefined,
-    socio: busca.socio || undefined,
+    socios: marcados,
     criterio: busca.criterio || undefined,
     status: busca.status || undefined,
   };
 
   const [despesas, socios, categorias] = await Promise.all([listarDespesas(aeronave.id, filtro), listarSocios(), listarCategorias()]);
+  const quem = [...socios.map((s) => ({ valor: s.id, rotulo: s.apelido })), { valor: "CAIXA", rotulo: "Caixa" }];
   const total = despesas.reduce((s, d) => s + d.valor, 0);
 
   return (
@@ -54,7 +57,7 @@ export default async function PaginaDespesas({ searchParams }: { searchParams: P
             campos={[
               { nome: "q", rotulo: "Buscar", tipo: "text", dica: "descrição, fornecedor, cidade…", valor: busca.q },
               { nome: "categoria", rotulo: "Categoria", tipo: "select", todos: "Todas", valor: busca.categoria, opcoes: categorias.map((c) => ({ valor: String(c.id), rotulo: c.nome })) },
-              { nome: "socio", rotulo: "Pagou / direto a", tipo: "select", todos: "Todos", valor: busca.socio, opcoes: [{ valor: "CAIXA", rotulo: "Caixa" }, ...socios.map((s) => ({ valor: s.id, rotulo: s.apelido }))] },
+              { nome: "socio", rotulo: "Pagou / direto a (marque um ou mais)", tipo: "varios", todos: "Todos", valores: marcados, opcoes: quem },
               { nome: "criterio", rotulo: "Rateio", tipo: "select", todos: "Todos", valor: busca.criterio, opcoes: CRITERIOS.map((c) => ({ valor: c, rotulo: ROTULO_CRITERIO[c] })) },
               { nome: "status", rotulo: "Situação", tipo: "select", todos: "Todas", valor: busca.status, opcoes: [{ valor: "PENDENTE", rotulo: "Pendente" }, { valor: "APROVADA", rotulo: "Aprovada" }, { valor: "RATEADA", rotulo: "Rateada" }] },
             ]}
@@ -72,17 +75,11 @@ export default async function PaginaDespesas({ searchParams }: { searchParams: P
       <Filtros atalhos={atalhos}
         hrefLimpar="/despesas"
         campos={[
+          { nome: "socio", rotulo: "Pagou / direto a (marque um ou mais)", tipo: "varios", todos: "Todos", valores: marcados, opcoes: quem },
           { nome: "q", rotulo: "Buscar", tipo: "text", valor: busca.q, dica: "descrição, fornecedor, cidade…" },
           { nome: "de", rotulo: "De", tipo: "date", valor: busca.de },
           { nome: "ate", rotulo: "Até", tipo: "date", valor: busca.ate },
           { nome: "categoria", rotulo: "Categoria", tipo: "select", valor: busca.categoria, opcoes: categorias.map((c) => ({ valor: String(c.id), rotulo: c.nome })) },
-          {
-            nome: "socio",
-            rotulo: "Pagou / direto a",
-            tipo: "select",
-            valor: busca.socio,
-            opcoes: [{ valor: "CAIXA", rotulo: "Caixa" }, ...socios.map((s) => ({ valor: s.id, rotulo: s.apelido }))],
-          },
           { nome: "criterio", rotulo: "Rateio", tipo: "select", valor: busca.criterio, opcoes: CRITERIOS.map((c) => ({ valor: c, rotulo: ROTULO_CRITERIO[c] })) },
           { nome: "status", rotulo: "Situação", tipo: "select", valor: busca.status, opcoes: [{ valor: "PENDENTE", rotulo: "Pendente" }, { valor: "APROVADA", rotulo: "Aprovada" }, { valor: "RATEADA", rotulo: "Rateada" }] },
         ]}

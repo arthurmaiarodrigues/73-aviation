@@ -10,6 +10,7 @@ import { urlsDosComprovantes } from "@/lib/dados/financeiro";
 import { devidoPorSocio, listarReembolsos } from "@/lib/dados/reembolsos";
 import { listarVoos } from "@/lib/dados/voos";
 import { hoje, reais } from "@/lib/formato";
+import { marcadosDaUrl } from "@/lib/marcados";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Filtros } from "@/components/filtros";
 import { FormularioReembolso } from "./formulario-reembolso";
@@ -22,15 +23,18 @@ export const metadata: Metadata = { title: "Reembolsos" };
  * Piloto: lança o que pagou do bolso e acompanha. Sócio: vê o que deve ao
  * piloto e marca quando pagar. Admin: vê tudo.
  */
-export default async function PaginaReembolsos({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function PaginaReembolsos({ searchParams }: { searchParams: Promise<Partial<Record<"q" | "de" | "ate" | "situacao" | "categoria", string>> & { socio?: string | string[] }> }) {
   const sp = await searchParams;
   const usuario = await exigirSessao();
   const aeronave = await aeronaveAtiva();
   const atalhos = await atalhosDePeriodo(aeronave.id);
   const piloto = usuario.perfil === "piloto";
   const recorte = usuario.perfil === "socio" && usuario.socioId ? { socioId: usuario.socioId, confirmados: true } : {};
-  const filtro = { q: sp.q, de: sp.de, ate: sp.ate, socio: sp.socio, situacao: sp.situacao, categoria: sp.categoria };
-  const filtrando = Object.values(filtro).some(Boolean);
+  const marcados = marcadosDaUrl(sp.socio);
+  const simples = { q: sp.q, de: sp.de, ate: sp.ate, situacao: sp.situacao, categoria: sp.categoria };
+  const filtro = { ...simples, socios: marcados };
+  const filtrando = marcados.length > 0 || Object.values(simples).some(Boolean);
+  const consulta = new URLSearchParams([...Object.entries(simples).filter((e): e is [string, string] => Boolean(e[1])), ...marcados.map((m) => ["socio", m])]);
   const [reembolsos, filtrados, socios, categorias, voos] = await Promise.all([
     listarReembolsos(aeronave.id, recorte),
     // a tabela obedece aos filtros; os cards de cima continuam com tudo
@@ -41,6 +45,7 @@ export default async function PaginaReembolsos({ searchParams }: { searchParams:
     usuario.perfil === "piloto" ? listarVoos(aeronave.id, {}, 40) : Promise.resolve([]),
   ]);
   const lista = filtrados ?? reembolsos;
+  const porConta = [...socios.map((s) => ({ valor: s.id, rotulo: `Só ${s.apelido}` })), { valor: "TODOS", rotulo: "Divididos entre os sócios" }];
   const urls = await urlsDosComprovantes(lista.map((r) => r.comprovante_path));
   // comprovante do PIX de cada sócio (o mais recente)
   const pagamentos = confirmadosDe(reembolsos);
@@ -127,7 +132,7 @@ export default async function PaginaReembolsos({ searchParams }: { searchParams:
           periodo={{ modo: "intervalo", atalhos, de: sp.de, ate: sp.ate }}
           campos={[
             { nome: "q", rotulo: "Buscar", tipo: "text", dica: "almoço, uber, cidade…", valor: sp.q },
-            { nome: "socio", rotulo: "Por conta de", tipo: "select", todos: "Todos", valor: sp.socio, opcoes: [{ valor: "TODOS", rotulo: "Todos os sócios" }, ...socios.map((s) => ({ valor: s.id, rotulo: `Só ${s.apelido}` }))] },
+            { nome: "socio", rotulo: "Por conta de (marque um ou mais)", tipo: "varios", todos: "Tudo", valores: marcados, opcoes: porConta },
             { nome: "situacao", rotulo: "Situação", tipo: "select", todos: "Todas", valor: sp.situacao, opcoes: [{ valor: "A_PAGAR", rotulo: "A pagar" }, { valor: "PAGO", rotulo: "Pago" }] },
             { nome: "categoria", rotulo: "Categoria", tipo: "select", todos: "Todas", valor: sp.categoria, opcoes: categorias.map((c) => ({ valor: String(c.id), rotulo: c.nome })) },
           ]}
@@ -136,16 +141,10 @@ export default async function PaginaReembolsos({ searchParams }: { searchParams:
       <Filtros atalhos={atalhos}
         hrefLimpar="/reembolsos"
         campos={[
+          { nome: "socio", rotulo: "Por conta de (marque um ou mais)", tipo: "varios", todos: "Tudo", valores: marcados, opcoes: porConta },
           { nome: "q", rotulo: "Buscar", tipo: "text", valor: sp.q, dica: "almoço, uber, cidade…" },
           { nome: "de", rotulo: "De", tipo: "date", valor: sp.de },
           { nome: "ate", rotulo: "Até", tipo: "date", valor: sp.ate },
-          {
-            nome: "socio",
-            rotulo: "Por conta de",
-            tipo: "select",
-            valor: sp.socio,
-            opcoes: [{ valor: "TODOS", rotulo: "Todos os sócios" }, ...socios.map((s) => ({ valor: s.id, rotulo: `Só ${s.apelido}` }))],
-          },
           {
             nome: "situacao",
             rotulo: "Situação",
@@ -163,7 +162,7 @@ export default async function PaginaReembolsos({ searchParams }: { searchParams:
             <>
               {" · "}
               <Link
-                href={`/reembolsos/imprimir?${new URLSearchParams(Object.entries(filtro).filter((e): e is [string, string] => Boolean(e[1]))).toString()}`}
+                href={`/reembolsos/imprimir?${consulta.toString()}`}
                 target="_blank"
                 className="inline-flex items-center gap-1 font-semibold text-laranja-700"
               >

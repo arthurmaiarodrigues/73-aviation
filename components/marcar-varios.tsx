@@ -11,7 +11,7 @@ export type OpcaoDeMarcar = { valor: string; rotulo: string; /** Não combina co
  * filtro de Voos). Nenhuma marcada = "Todos". Com `nome`, cada marcada vai no
  * formulário com o mesmo nome repetido (?socio=A&socio=B).
  */
-export function MarcarVarios({ opcoes, todos, valor, aoMudar, nome }: { opcoes: OpcaoDeMarcar[]; todos: string; valor: string[]; aoMudar: (v: string[]) => void; nome?: string }) {
+export function MarcarVarios({ opcoes, todos, valorTodos, valor, aoMudar, nome }: { opcoes: OpcaoDeMarcar[]; todos: string; valorTodos?: string; valor: string[]; aoMudar: (v: string[]) => void; nome?: string }) {
   const sozinhas = new Set(opcoes.filter((o) => o.sozinha).map((o) => o.valor));
   function alternar(o: OpcaoDeMarcar) {
     if (valor.includes(o.valor)) aoMudar(valor.filter((v) => v !== o.valor));
@@ -22,7 +22,7 @@ export function MarcarVarios({ opcoes, todos, valor, aoMudar, nome }: { opcoes: 
   return (
     <div className="flex flex-wrap gap-2">
       <label className={caixa(valor.length === 0)}>
-        <input type="checkbox" className="mr-2" checked={valor.length === 0} onChange={() => aoMudar([])} />
+        <input type="checkbox" className="mr-2" name={valorTodos ? nome : undefined} value={valorTodos} checked={valor.length === 0} onChange={() => aoMudar([])} />
         {todos}
       </label>
       {opcoes.map((o) => (
@@ -36,7 +36,7 @@ export function MarcarVarios({ opcoes, todos, valor, aoMudar, nome }: { opcoes: 
 }
 
 /** As mesmas caixas dentro de um formulário GET (barra de filtros). */
-export function CampoVarios({ inicial, ...resto }: { opcoes: OpcaoDeMarcar[]; todos: string; nome: string; inicial: string[] }) {
+export function CampoVarios({ inicial, ...resto }: { opcoes: OpcaoDeMarcar[]; todos: string; valorTodos?: string; nome: string; inicial: string[] }) {
   const [valor, setValor] = useState(inicial);
   return <MarcarVarios {...resto} valor={valor} aoMudar={setValor} />;
 }

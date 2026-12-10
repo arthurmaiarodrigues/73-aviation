@@ -8,6 +8,7 @@ import { DATA_BR, MOEDA, adicionarTotal, dataExcel, formatarCabecalho, nomeArqui
 import { responderPlanilha } from "@/lib/dados/responder-planilha";
 import { reais } from "@/lib/formato";
 import { lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
+import { emLista, marcadosDaUrl } from "@/lib/marcados";
 import { veDados } from "@/lib/tipos";
 
 export const runtime = "nodejs";
@@ -16,12 +17,12 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const busca = new URL(request.url).searchParams;
   const periodo = lerPeriodo({ de: busca.get("de") ?? undefined, ate: busca.get("ate") ?? undefined });
-  const socioId = busca.get("socio") || null;
+  const marcados = marcadosDaUrl(busca.getAll("socio"));
   const { user, usuario } = await usuarioDaSessao();
   if (!user || !usuario?.ativo || !veDados(usuario.perfil)) return NextResponse.json({ erro: "Sem acesso." }, { status: 403 });
 
   const [socios, todos, caixa] = await Promise.all([listarSocios({ somenteAtivos: true }), listarAportes(), saldoDoCaixa()]);
-  const aportes = todos.filter((a) => noPeriodo(a.data, periodo) && (!socioId || a.socio_id === socioId)).sort((a, b) => a.data.localeCompare(b.data));
+  const aportes = todos.filter((a) => noPeriodo(a.data, periodo) && (marcados.length === 0 || marcados.includes(a.socio_id))).sort((a, b) => a.data.localeCompare(b.data));
 
   const wb = new ExcelJS.Workbook();
   wb.creator = "73 Aviation";
@@ -39,7 +40,7 @@ export async function GET(request: Request) {
   const total = Math.round(aportes.reduce((t, a) => t + a.valor, 0) * 100) / 100;
   if (aportes.length > 0) adicionarTotal(ws, ["TOTAL", null, null, total]);
 
-  if (!socioId) {
+  if (marcados.length !== 1) {
     const wr = wb.addWorksheet("POR SÓCIO");
     const colunasR = [
       { header: "SÓCIO", key: "socio", width: 16 },
@@ -48,7 +49,7 @@ export async function GET(request: Request) {
     ];
     wr.columns = colunasR;
     formatarCabecalho(wr, colunasR.length);
-    for (const s of socios) {
+    for (const s of socios.filter((x) => marcados.length === 0 || marcados.includes(x.id))) {
       const dele = aportes.filter((a) => a.socio_id === s.id);
       wr.addRow({ socio: s.apelido, qtd: dele.length, total: Math.round(dele.reduce((t, a) => t + a.valor, 0) * 100) / 100 });
     }
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
   }
 
   const rotulo = rotuloPeriodo(periodo);
-  const socio = socioId ? socios.find((s) => s.id === socioId)?.apelido : null;
+  const socio = emLista(socios.filter((s) => marcados.includes(s.id)).map((s) => s.apelido));
   const subtitulos = [`Período: ${rotulo ?? "todos os aportes"}${socio ? ` · só ${socio}` : ""}`, `Caixa hoje: ${reais(caixa.saldo)} (${reais(caixa.entradas)} entrou · ${reais(caixa.saidas)} saiu)`];
   return responderPlanilha(request, wb, nomeArquivo(`APORTES PP-ZNM${socio ? ` ${socio}` : ""}${rotulo ? ` ${rotulo.replaceAll("/", "-")}` : ""}`), subtitulos, "APORTES · PP-ZNM");
 }

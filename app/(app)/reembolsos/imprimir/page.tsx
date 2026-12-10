@@ -5,7 +5,8 @@ import { ArrowLeft } from "lucide-react";
 import { exigirSessao } from "@/lib/perfil";
 import { aeronaveAtiva, listarCategorias, listarSocios } from "@/lib/dados/cadastros";
 import { lerPeriodo, rotuloPeriodo } from "@/lib/periodo";
-import { devidoPorSocio, listarReembolsos } from "@/lib/dados/reembolsos";
+import { marcadosDaUrl } from "@/lib/marcados";
+import { devidoPorSocio, listarReembolsos, rotuloPorConta } from "@/lib/dados/reembolsos";
 import { data as fmtData, hoje, reais } from "@/lib/formato";
 import { Logo } from "@/components/logo";
 import { BotaoImprimir } from "../../fechamento/formularios";
@@ -16,14 +17,16 @@ export const metadata: Metadata = { title: "Reembolsos · relatório" };
  * Relatório para mandar aos sócios: o que o piloto adiantou, o que cabe a
  * cada um e o PIX para pagar. "Salvar em PDF" pelo navegador.
  */
-export default async function PaginaRelatorioReembolsos({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function PaginaRelatorioReembolsos({ searchParams }: { searchParams: Promise<Partial<Record<"q" | "de" | "ate" | "situacao" | "categoria", string>> & { socio?: string | string[] }> }) {
   const sp = await searchParams;
   const usuario = await exigirSessao();
   const aeronave = await aeronaveAtiva();
   // Vindo da tela com filtro (06/12/2026): o relatório sai com o mesmo recorte e diz qual é no cabeçalho.
   const periodo = lerPeriodo({ de: sp.de, ate: sp.ate });
-  const filtro = { q: sp.q, de: periodo.de ?? undefined, ate: periodo.ate ?? undefined, socio: sp.socio, situacao: sp.situacao, categoria: sp.categoria };
-  const filtrando = Object.values(filtro).some(Boolean);
+  const marcados = marcadosDaUrl(sp.socio);
+  const simples = { q: sp.q, de: periodo.de ?? undefined, ate: periodo.ate ?? undefined, situacao: sp.situacao, categoria: sp.categoria };
+  const filtro = { ...simples, socios: marcados };
+  const filtrando = marcados.length > 0 || Object.values(simples).some(Boolean);
   const [reembolsos, socios, categorias] = await Promise.all([
     listarReembolsos(aeronave.id, { ...(usuario.perfil === "socio" && usuario.socioId ? { confirmados: true } : {}), ...filtro }, filtrando ? 2000 : 300),
     listarSocios({ somenteAtivos: true }),
@@ -36,7 +39,7 @@ export default async function PaginaRelatorioReembolsos({ searchParams }: { sear
     ? [
         `Período: ${rotuloPeriodo(periodo) ?? "todas as datas"}`,
         sp.q ? `busca "${sp.q}"` : null,
-        sp.socio === "TODOS" ? "por conta de todos os sócios" : sp.socio ? `só ${socios.find((s) => s.id === sp.socio)?.apelido ?? "?"}` : null,
+        rotuloPorConta(marcados, socios),
         sp.situacao === "A_PAGAR" ? "a pagar" : sp.situacao === "PAGO" ? "pagos" : null,
         sp.categoria ? `categoria ${categorias.find((c) => String(c.id) === sp.categoria)?.nome ?? "?"}` : null,
       ]

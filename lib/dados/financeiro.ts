@@ -2,6 +2,7 @@ import "server-only";
 
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { emPaginas } from "@/lib/dados/paginar";
+import { soIds } from "@/lib/marcados";
 import { semAcento } from "@/lib/formato";
 import type { CriterioRateio, StatusDespesa } from "@/lib/tipos";
 
@@ -47,7 +48,8 @@ export type FiltroDespesas = {
   de?: string;
   ate?: string;
   categoria?: string;
-  socio?: string;
+  /** Quem pagou ou de quem é (DIRETO): ids de sócio e/ou "CAIXA". Vale qualquer um dos marcados. */
+  socios?: string[];
   criterio?: string;
   status?: string;
 };
@@ -145,9 +147,9 @@ export async function listarDespesas(aeronaveId: string, filtro: FiltroDespesas 
   if (filtro.categoria) q = q.eq("categoria_id", Number(filtro.categoria));
   if (filtro.criterio) q = q.eq("criterio", filtro.criterio);
   if (filtro.status) q = q.eq("status", filtro.status);
-  if (filtro.socio === "CAIXA") q = q.is("pagador_socio_id", null);
-  // Só id de verdade entra no "or" (o texto vai cru para o filtro do banco).
-  else if (filtro.socio && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(filtro.socio)) q = q.or(`pagador_socio_id.eq.${filtro.socio},socio_direto_id.eq.${filtro.socio}`);
+  const ids = soIds(filtro.socios ?? []).join(",");
+  const quem = [...(filtro.socios?.includes("CAIXA") ? ["pagador_socio_id.is.null"] : []), ...(ids ? [`pagador_socio_id.in.(${ids})`, `socio_direto_id.in.(${ids})`] : [])];
+  if (quem.length > 0) q = q.or(quem.join(","));
 
   // Busca livre: texto na despesa ou no nome do fornecedor, ignorando acento
   // (as colunas `busca` do banco já guardam tudo em caixa alta e sem acento).

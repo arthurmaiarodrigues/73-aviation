@@ -14,7 +14,7 @@ export type OpcaoFiltro = { valor: string; rotulo: string };
 export type CampoFiltro =
   | { nome: string; rotulo: string; tipo: "select"; opcoes: OpcaoFiltro[]; valor?: string }
   /** Caixas de marcar um ou mais, na largura toda; a URL repete o nome. `todos` = rótulo de nenhuma marcada. */
-  | { nome: string; rotulo: string; tipo: "varios"; opcoes: OpcaoDeMarcar[]; todos: string; valores: string[] }
+  | { nome: string; rotulo: string; tipo: "varios"; opcoes: OpcaoDeMarcar[]; todos: string; /** O que "todos" manda na URL, quando nada na URL quer dizer outra coisa. */ valorTodos?: string; valores: string[] }
   | { nome: string; rotulo: string; tipo: "date" | "month" | "text"; valor?: string; dica?: string };
 
 /** Barra de filtros GET: a URL é o estado — dá para mandar o link por WhatsApp. */
@@ -30,7 +30,7 @@ export function Filtros({ campos, hrefExportar, hrefLimpar, atalhos = [] }: { ca
       {campos.map((c) => c.tipo === "varios" ? (
         <fieldset key={c.nome} className="w-full">
           <legend className="mb-1 text-xs font-medium">{c.rotulo}</legend>
-          <CampoVarios key={c.valores.join()} nome={c.nome} opcoes={c.opcoes} todos={c.todos} inicial={c.valores} />
+          <CampoVarios key={c.valores.join()} nome={c.nome} opcoes={c.opcoes} todos={c.todos} valorTodos={c.valorTodos} inicial={c.valores} />
         </fieldset>
       ) : (
         <div key={c.nome} className="min-w-36 flex-1 space-y-1">

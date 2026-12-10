@@ -3,9 +3,10 @@ import { NextResponse } from "next/server";
 
 import { usuarioDaSessao } from "@/lib/perfil";
 import { aeronaveAtiva, listarCategorias, listarSocios } from "@/lib/dados/cadastros";
-import { devidoPorSocio, listarReembolsos } from "@/lib/dados/reembolsos";
+import { devidoPorSocio, listarReembolsos, rotuloPorConta } from "@/lib/dados/reembolsos";
 import { DATA_BR, MOEDA, adicionarTotal, dataExcel, formatarCabecalho, nomeArquivo } from "@/lib/dados/exportacao";
 import { responderPlanilha } from "@/lib/dados/responder-planilha";
+import { marcadosDaUrl } from "@/lib/marcados";
 import { lerPeriodo, rotuloPeriodo } from "@/lib/periodo";
 
 export const runtime = "nodejs";
@@ -24,7 +25,8 @@ export async function GET(request: Request) {
 
   const aeronave = await aeronaveAtiva();
   const recorte = usuario.perfil === "socio" && usuario.socioId ? { socioId: usuario.socioId, confirmados: true } : {};
-  const filtro = { q: p("q"), de: periodo.de ?? undefined, ate: periodo.ate ?? undefined, socio: p("socio"), situacao: p("situacao"), categoria: p("categoria") };
+  const marcados = marcadosDaUrl(busca.getAll("socio"));
+  const filtro = { q: p("q"), de: periodo.de ?? undefined, ate: periodo.ate ?? undefined, socios: marcados, situacao: p("situacao"), categoria: p("categoria") };
   const [lista, socios, categorias] = await Promise.all([listarReembolsos(aeronave.id, { ...recorte, ...filtro }, 3000), listarSocios({ somenteAtivos: true }), listarCategorias()]);
   const reembolsos = lista.filter((r) => r.status !== "PENDENTE").sort((a, b) => a.data.localeCompare(b.data));
   const apelido = (id: string) => socios.find((s) => s.id === id)?.apelido ?? "?";
@@ -91,7 +93,7 @@ export async function GET(request: Request) {
   const pix = reembolsos.find((r) => r.pix)?.pix ?? null;
   const filtros = [
     p("q") ? `busca "${p("q")}"` : null,
-    p("socio") === "TODOS" ? "por conta de todos os sócios" : p("socio") ? `só ${apelido(p("socio")!)}` : null,
+    rotuloPorConta(marcados, socios),
     p("situacao") === "A_PAGAR" ? "a pagar" : p("situacao") === "PAGO" ? "pagos" : null,
     p("categoria") ? `categoria ${categorias.find((c) => String(c.id) === p("categoria"))?.nome ?? "?"}` : null,
   ].filter(Boolean);

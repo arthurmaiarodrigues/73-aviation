@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { MarcarVarios, type OpcaoDeMarcar } from "@/components/marcar-varios";
 import { baixarPdf } from "@/lib/baixar-pdf";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +24,8 @@ export type OpcaoExportar = { valor: string; rotulo: string };
 
 export type CampoExportar =
   | { nome: string; rotulo: string; tipo: "select"; opcoes: OpcaoExportar[]; /** Rótulo da opção vazia; sem ele, não há opção vazia. */ todos?: string; valor?: string }
+  /** Caixas de marcar um ou mais; a URL repete o nome. `todos` = rótulo de nenhuma marcada. */
+  | { nome: string; rotulo: string; tipo: "varios"; opcoes: OpcaoDeMarcar[]; todos: string; valores: string[] }
   | { nome: string; rotulo: string; tipo: "text"; dica?: string; valor?: string };
 
 export type AtalhoExportar = { rotulo: string; de: string; ate: string };
@@ -82,7 +85,8 @@ function Janela({ rota, titulo, descricao, periodo, campos = [], fixos = {}, aoF
   const [ate, setAte] = useState(ini?.ate ?? "");
   const [mes, setMes] = useState(periodo?.modo === "mes" || periodo?.modo === "meses" ? (periodo.mes ?? (periodo.modo === "mes" && periodo.opcional ? "" : mesDeHoje())) : "");
   const [mesAte, setMesAte] = useState(periodo?.modo === "meses" ? (periodo.ate ?? "") : "");
-  const [valores, setValores] = useState<Record<string, string>>(() => Object.fromEntries(campos.map((c) => [c.nome, c.valor ?? (c.tipo === "select" && c.todos === undefined ? (c.opcoes[0]?.valor ?? "") : "")])));
+  const [valores, setValores] = useState<Record<string, string>>(() => Object.fromEntries(campos.flatMap((c) => c.tipo === "varios" ? [] : [[c.nome, c.valor ?? (c.tipo === "select" && c.todos === undefined ? (c.opcoes[0]?.valor ?? "") : "")]])));
+  const [marcados, setMarcados] = useState<Record<string, string[]>>(() => Object.fromEntries(campos.flatMap((c) => (c.tipo === "varios" ? [[c.nome, c.valores]] : []))));
   const [gerando, setGerando] = useState(false);
   const [aviso, setAviso] = useState<{ texto: string; podeInsistir: boolean } | null>(null);
 
@@ -95,6 +99,7 @@ function Janela({ rota, titulo, descricao, periodo, campos = [], fixos = {}, aoF
   const consulta = new URLSearchParams();
   for (const [k, v] of Object.entries(fixos)) if (v) consulta.set(k, v);
   for (const [k, v] of Object.entries(valores)) if (v) consulta.set(k, v.trim());
+  for (const [k, vs] of Object.entries(marcados)) for (const v of vs) consulta.append(k, v);
   let invertido = false;
   if (periodo?.modo === "intervalo") {
     if (modo === "MES" && mesIntervalo) {
@@ -258,7 +263,12 @@ function Janela({ rota, titulo, descricao, periodo, campos = [], fixos = {}, aoF
 
           {invertido ? <p className="text-xs text-erro">A data de início está depois da data final.</p> : null}
 
-          {campos.map((c) => (
+          {campos.map((c) => c.tipo === "varios" ? (
+            <fieldset key={c.nome}>
+              <legend className="mb-1 text-xs font-medium">{c.rotulo}</legend>
+              <MarcarVarios opcoes={c.opcoes} todos={c.todos} valor={marcados[c.nome] ?? []} aoMudar={(v) => setMarcados((m) => ({ ...m, [c.nome]: v }))} />
+            </fieldset>
+          ) : (
             <div key={c.nome} className="space-y-1">
               <Label htmlFor={`exp-${c.nome}`} className="text-xs">
                 {c.rotulo}
