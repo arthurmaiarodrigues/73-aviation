@@ -59,7 +59,9 @@ export type FiltroVoos = {
    * "SOCIEDADE": os voos por conta da sociedade.
    */
   socio?: string;
-  /** Com um sócio: só os voos por conta dele (o filtro de antes de 01/12/2026). */
+  /** Dois ou mais sócios (ids): os voos em que QUALQUER um deles tem parte. Manda sobre `socio`. */
+  socios?: string[];
+  /** Com sócio escolhido: só os voos por conta dele (o filtro de antes de 01/12/2026). */
   soPorConta?: boolean;
   /** Traz a parte de cada sócio em cada voo (uma consulta a mais; a tela de Voos e a exportação pedem). */
   comPartes?: boolean;
@@ -170,10 +172,17 @@ async function partesDosVoos(supabase: Awaited<ReturnType<typeof criarClienteSer
   return partes;
 }
 
+/** Os sócios escolhidos no filtro (um ou vários); vazio = todos ou só a sociedade. */
+export function sociosDoFiltro(filtro: FiltroVoos): string[] {
+  if (filtro.socios?.length) return filtro.socios;
+  return filtro.socio && filtro.socio !== "SOCIEDADE" ? [filtro.socio] : [];
+}
+
 export async function listarVoos(aeronaveId: string, filtro: FiltroVoos = {}, limite = 500): Promise<VooLinha[]> {
   const supabase = await criarClienteServidor();
   // Sócio com a parte dele: o filtro é feito depois de saber as partes, então a busca não pode cortar antes.
-  const pelaParte = Boolean(filtro.socio && filtro.socio !== "SOCIEDADE" && !filtro.soPorConta);
+  const escolhidos = sociosDoFiltro(filtro);
+  const pelaParte = escolhidos.length > 0 && !filtro.soPorConta;
   let q = supabase
     .from("voos")
     .select(SELECT)
@@ -184,8 +193,9 @@ export async function listarVoos(aeronaveId: string, filtro: FiltroVoos = {}, li
     .order("created_at", { ascending: false })
     .limit(pelaParte ? Math.max(limite, 5000) : limite);
 
-  if (filtro.socio === "SOCIEDADE") q = q.is("socio_id", null);
-  else if (filtro.socio && filtro.soPorConta) q = q.eq("socio_id", filtro.socio);
+  if (escolhidos.length > 0) {
+    if (filtro.soPorConta) q = q.in("socio_id", escolhidos);
+  } else if (filtro.socio === "SOCIEDADE") q = q.is("socio_id", null);
   if (filtro.de) q = q.gte("data", filtro.de);
   if (filtro.ate) q = q.lte("data", filtro.ate);
   if (filtro.natureza) q = q.eq("natureza", filtro.natureza);
@@ -204,8 +214,7 @@ export async function listarVoos(aeronaveId: string, filtro: FiltroVoos = {}, li
   const partes = await partesDosVoos(supabase, aeronaveId, filtro.de, filtro.ate);
   for (const v of voos) v.partes = partes.get(v.id) ?? {};
   if (pelaParte) {
-    const s = filtro.socio as string;
-    voos = voos.filter((v) => v.socio_id === s || s in v.partes).slice(0, limite);
+    voos = voos.filter((v) => escolhidos.some((s) => v.socio_id === s || s in v.partes)).slice(0, limite);
   }
   return voos;
 }

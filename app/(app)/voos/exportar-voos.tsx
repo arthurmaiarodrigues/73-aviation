@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * O "EXPORTAR" DOS VOOS (01/12/2026), no molde do app da AMR: uma janela com
- * o recorte (sócio, mês ou período, natureza) e o formato (Excel ou PDF).
+ * o recorte (um ou mais sócios, mês ou período, natureza) e o formato (Excel ou PDF).
  * Abre com os filtros que já estão na tela. O PDF é buscado pelo código
  * (lib/baixar-pdf.ts): recusa ou sessão vencida aparecem aqui, sem sair do app.
  */
@@ -50,7 +50,9 @@ function mesAtual() {
 }
 
 function Janela({ socios, naturezas, atual, atalhos, aoFechar }: { socios: Opcao[]; naturezas: Opcao[]; atual: FiltrosDaTela; atalhos: AtalhoPeriodo[]; aoFechar: () => void }) {
-  const [socio, setSocio] = useState(atual.socio ?? "");
+  // Vazio = todos os sócios. "Só os da sociedade" não combina com sócio marcado.
+  const [marcados, setMarcados] = useState<string[]>(atual.socio && atual.socio !== "SOCIEDADE" ? [atual.socio] : []);
+  const [sociedade, setSociedade] = useState(atual.socio === "SOCIEDADE");
   const [soPorConta, setSoPorConta] = useState(atual.conta === "1");
   const [periodo, setPeriodo] = useState<Periodo>(atual.mes ? "MES" : atual.de || atual.ate ? "INTERVALO" : "TUDO");
   const [mes, setMes] = useState(atual.mes ?? mesAtual());
@@ -67,12 +69,17 @@ function Janela({ socios, naturezas, atual, atalhos, aoFechar }: { socios: Opcao
     return () => window.removeEventListener("keydown", tecla);
   }, [aoFechar]);
 
-  const umSocio = Boolean(socio && socio !== "SOCIEDADE");
+  const varios = marcados.length > 1;
+  function alternar(id: string) {
+    setSociedade(false);
+    setMarcados((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
+  }
   const invertido = periodo === "INTERVALO" && Boolean(de && ate && de > ate);
 
   const consulta = new URLSearchParams();
-  if (socio) consulta.set("socio", socio);
-  if (umSocio && soPorConta) consulta.set("conta", "1");
+  if (sociedade) consulta.set("socio", "SOCIEDADE");
+  for (const id of marcados) consulta.append("socio", id);
+  if (marcados.length > 0 && soPorConta) consulta.set("conta", "1");
   if (periodo === "MES" && mes) consulta.set("mes", mes);
   if (periodo === "INTERVALO") {
     if (de) consulta.set("de", de);
@@ -120,24 +127,25 @@ function Janela({ socios, naturezas, atual, atalhos, aoFechar }: { socios: Opcao
         </div>
 
         <div className="mt-4 space-y-4">
-          <div className="space-y-1">
-            <Label htmlFor="exp-socio" className="text-xs">
-              Sócio
-            </Label>
-            <Select id="exp-socio" value={socio} onChange={(e) => setSocio(e.target.value)}>
-              <option value="">Todos os sócios</option>
-              <option value="SOCIEDADE">Só os voos por conta da sociedade</option>
-              {socios.map((s) => (
-                <option key={s.valor} value={s.valor}>
-                  {s.rotulo}
-                </option>
+          <fieldset>
+            <legend className="text-xs font-medium">Sócios (marque um ou mais)</legend>
+            <div className="mt-1 flex flex-wrap gap-2">
+              {[
+                { id: "TODOS", rotulo: "Todos os sócios", marcado: !sociedade && marcados.length === 0, aoMudar: () => { setSociedade(false); setMarcados([]); } },
+                ...socios.map((s) => ({ id: s.valor, rotulo: s.rotulo, marcado: marcados.includes(s.valor), aoMudar: () => alternar(s.valor) })),
+                { id: "SOCIEDADE", rotulo: "Só os voos por conta da sociedade", marcado: sociedade, aoMudar: () => { setSociedade(!sociedade); setMarcados([]); } },
+              ].map((o) => (
+                <label key={o.id} className={cn("cursor-pointer rounded border px-3 py-2 text-sm", o.marcado ? "border-laranja bg-laranja/5 font-medium" : "border-marinho-100 dark:border-marinho-300")}>
+                  <input type="checkbox" className="mr-2" checked={o.marcado} onChange={o.aoMudar} />
+                  {o.rotulo}
+                </label>
               ))}
-            </Select>
-            {umSocio ? (
+            </div>
+            {marcados.length > 0 ? (
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 {[
-                  { marcado: !soPorConta, aoMarcar: () => setSoPorConta(false), rotulo: "Todos em que ele tem parte", explica: "Os dele, os da sociedade (translado, teste) e os divididos — como no Fechamento." },
-                  { marcado: soPorConta, aoMarcar: () => setSoPorConta(true), rotulo: "Só os por conta dele", explica: "Os voos lançados no nome dele." },
+                  { marcado: !soPorConta, aoMarcar: () => setSoPorConta(false), rotulo: varios ? "Todos em que eles têm parte" : "Todos em que ele tem parte", explica: `Os ${varios ? "deles" : "dele"}, os da sociedade (translado, teste) e os divididos — como no Fechamento.` },
+                  { marcado: soPorConta, aoMarcar: () => setSoPorConta(true), rotulo: varios ? "Só os por conta deles" : "Só os por conta dele", explica: `Os voos lançados no nome ${varios ? "deles" : "dele"}.` },
                 ].map((o) => (
                   <label key={o.rotulo} className={cn("cursor-pointer rounded border p-3 text-sm", o.marcado ? "border-laranja bg-laranja/5" : "border-marinho-100 dark:border-marinho-300")}>
                     <span className="flex items-center gap-2 font-medium">
@@ -149,7 +157,7 @@ function Janela({ socios, naturezas, atual, atalhos, aoFechar }: { socios: Opcao
                 ))}
               </div>
             ) : null}
-          </div>
+          </fieldset>
 
           <fieldset>
             <legend className="text-xs font-medium">Período</legend>

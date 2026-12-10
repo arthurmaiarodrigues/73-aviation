@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Exportar os voos com os filtros da tela (sócio, mês ou De/Até, natureza,
+ * Exportar os voos com os filtros da tela (um ou mais sócios — `socio` repetido —, mês ou De/Até, natureza,
  * aeródromo, pendentes). Sem nada, Excel; com `formato=pdf`, o mesmo em PDF.
  * Lido com a sessão de quem pediu: a RLS decide o que ele enxerga.
  */
@@ -22,8 +22,10 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const p = (k: string) => url.searchParams.get(k) || undefined;
+  const marcados = [...new Set(url.searchParams.getAll("socio").filter(Boolean))];
   const filtro: FiltroVoos = {
-    socio: p("socio"),
+    socio: marcados.length === 1 ? marcados[0] : undefined,
+    socios: marcados.length > 1 ? marcados.filter((s) => s !== "SOCIEDADE") : undefined,
     soPorConta: p("conta") === "1",
     ...periodoDoFiltro({ mes: p("mes"), de: p("de"), ate: p("ate") }),
     natureza: p("natureza"),
