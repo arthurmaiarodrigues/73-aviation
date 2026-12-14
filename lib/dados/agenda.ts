@@ -327,3 +327,25 @@ export function tiposDoPeriodo(inicio: string, fim: string): ("SEMANA" | "FDS")[
   }
   return [...tipos];
 }
+
+/**
+ * A parte de cada sócio nos dias do mês (v55, 14/12/2026): dias seg–qui e
+ * sex–dom do mês × cota (sócios ativos no último dia do mês), e quantos
+ * ele já usou em reservas confirmadas. Mesma régua do `reservar` no banco.
+ */
+export type DireitoDoMes = {
+  socio_id: string;
+  apelido: string;
+  parte: number;
+  semana_direito: number;
+  semana_usados: number;
+  fds_direito: number;
+  fds_usados: number;
+};
+
+export async function direitosDoMes(aeronaveId: string, mes: string): Promise<DireitoDoMes[]> {
+  const supabase = await criarClienteServidor();
+  const { data, error } = await supabase.rpc("direitos_do_mes", { p_aeronave: aeronaveId, p_mes: mes });
+  if (error) return [];
+  return ((data ?? []) as DireitoDoMes[]).map((d) => ({ ...d, parte: Number(d.parte) }));
+}

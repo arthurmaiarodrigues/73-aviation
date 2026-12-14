@@ -14,7 +14,7 @@ import {
   mesAnterior,
   mesSeguinte,
   pedidosPendentes,
-  tiposDoPeriodo,
+  direitosDoMes,
   type Bloqueio,
   type Reserva,
   type Semana,
@@ -54,27 +54,28 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
   const semanas = await listarSemanas(aeronave.id, mes);
   const de = semanas[0]?.inicio ?? mes;
   const ate = semanas[semanas.length - 1]?.fim ?? mes;
-  const [reservas, bloqueios, socios, aerodromos, pedidos] = await Promise.all([
+  const [reservas, bloqueios, socios, aerodromos, pedidos, partes] = await Promise.all([
     listarReservas(aeronave.id, de, ate),
     listarBloqueios(aeronave.id, de, ate),
     listarSocios({ somenteAtivos: true }),
     aerodromosRecentes(aeronave.id),
     pedidosPendentes(aeronave.id),
+    direitosDoMes(aeronave.id, mes),
   ]);
 
   const opcoesSocios = admin ? socios.map((so) => ({ id: so.id, apelido: so.apelido })) : undefined;
   const podeReservar = Boolean(socioLogado) || admin;
-  // Direito do mês: uma semana (seg–qui) e um fim de semana (sex–dom) por sócio.
-  const doMes = reservas.filter((r) => !r.pendente && r.inicio.slice(0, 7) === mes.slice(0, 7));
-  const usou = (socioId: string, tipo: "SEMANA" | "FDS") => doMes.find((r) => r.socio_id === socioId && tiposDoPeriodo(r.inicio, r.fim).includes(tipo));
-  const direitos = socios.map((so) => ({ socio: so, semana: usou(so.id, "SEMANA"), fds: usou(so.id, "FDS"), cor: so.cor }));
+  // Direito do mês: a parte de cada sócio nos dias seg–qui e sex–dom, pela cota (v55).
+  const corDe = new Map(socios.map((so) => [so.id, so.cor]));
+  const fracao = (p: number) => (Math.abs(p - 1 / 3) < 0.01 ? "1/3" : Math.abs(p - 0.25) < 0.01 ? "1/4" : Math.abs(p - 0.5) < 0.01 ? "1/2" : `${(p * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
+  const dias = (n: number) => `${n} ${n === 1 ? "dia" : "dias"}`;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Agenda</h1>
-          <p className="text-sm text-marinho-300">Cada sócio tem por mês uma semana (seg–qui) e um fim de semana (sex–dom), nas datas que quiser e por ordem de chegada. Usado o direito, a próxima reserva é pedido com o OK dos outros.</p>
+          <p className="text-sm text-marinho-300">Cada sócio tem no mês a sua parte dos dias de semana (seg–qui) e dos dias de fim de semana (sex–dom), pela cota, e marca quando quiser, por ordem de chegada. Passou da parte, a reserva vira pedido com o OK dos outros.</p>
         </div>
         <div className="flex flex-wrap items-center gap-1">
           <Button asChild variant="fantasma" size="icone">
@@ -105,7 +106,7 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
           <CardHeader>
             <CardTitle className="text-lg">Pedidos aguardando resposta</CardTitle>
             <CardDescription>
-              Reserva feita depois de o sócio já ter usado o direito do mês. Qualquer &quot;preciso do avião&quot; cancela; todos concordando,
+              Reserva que passa da parte do sócio nos dias do mês. Qualquer &quot;preciso do avião&quot; cancela; todos concordando,
               confirma. Sem ninguém responder em 48 h, confirma sozinha — menos em feriado, que exige o OK de todos.
             </CardDescription>
           </CardHeader>
@@ -155,34 +156,33 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
           <CardHeader>
             <CardTitle className="text-lg">Direito do mês</CardTitle>
             <CardDescription>
-              Cada sócio marca, no mês, uma semana (seg–qui) e um fim de semana (sex–dom) — nas datas que quiser, por ordem de chegada. Usado o
-              direito, a próxima reserva vira pedido aos outros.
+              {partes[0]
+                ? `Cada sócio tem ${fracao(partes[0].parte)} dos dias do mês: ${dias(partes[0].semana_direito)} de seg a qui e ${dias(partes[0].fds_direito)} de sex a dom, nas datas que quiser. Passou disso, a reserva vira pedido aos outros.`
+                : "Cada sócio tem a sua parte dos dias do mês, pela cota. Passou disso, a reserva vira pedido aos outros."}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <ul className="space-y-2 text-sm">
-              {direitos.map((d) => (
-                <li key={d.socio.id} className="flex flex-wrap items-center gap-2">
-                  <span className="size-3 rounded-full" style={{ background: d.cor }} />
-                  <span className="font-semibold">{d.socio.apelido}</span>
-                  {d.semana ? (
-                    <Badge variant="ok">
-                      seg–qui {fmtData(d.semana.inicio)}
-                      {d.semana.fim !== d.semana.inicio ? ` – ${fmtData(d.semana.fim)}` : ""}
+              {partes.map((d) => {
+                const sobraS = Math.max(0, d.semana_direito - d.semana_usados);
+                const sobraF = Math.max(0, d.fds_direito - d.fds_usados);
+                return (
+                  <li key={d.socio_id} className="flex flex-wrap items-center gap-2">
+                    <span className="size-3 rounded-full" style={{ background: corDe.get(d.socio_id) }} />
+                    <span className="font-semibold">{d.apelido}</span>
+                    <Badge variant={sobraS > 0 ? "neutro" : "ok"}>
+                      seg–qui {d.semana_usados} de {d.semana_direito}
                     </Badge>
-                  ) : (
-                    <Badge variant="neutro">semana livre</Badge>
-                  )}
-                  {d.fds ? (
-                    <Badge variant="ok">
-                      sex–dom {fmtData(d.fds.inicio)}
-                      {d.fds.fim !== d.fds.inicio ? ` – ${fmtData(d.fds.fim)}` : ""}
+                    <Badge variant={sobraF > 0 ? "neutro" : "ok"}>
+                      sex–dom {d.fds_usados} de {d.fds_direito}
                     </Badge>
-                  ) : (
-                    <Badge variant="neutro">fim de semana livre</Badge>
-                  )}
-                </li>
-              ))}
+                    <span className="text-xs text-marinho-300">
+                      {sobraS + sobraF > 0 ? `ainda pode marcar ${dias(sobraS)} de semana e ${dias(sobraF)} de fim de semana` : "usou a parte do mês"}
+                    </span>
+                  </li>
+                );
+              })}
+              {partes.length === 0 && <li className="text-marinho-300">Não foi possível calcular a parte de cada sócio.</li>}
             </ul>
           </CardContent>
         </Card>
@@ -191,7 +191,7 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">Reservas do mês</CardTitle>
-            <CardDescription>Com o direito do mês ainda não usado, a reserva confirma na hora. Direito já usado: vira pedido aos outros sócios. Até 60 dias à frente.</CardDescription>
+            <CardDescription>Cabendo na sua parte dos dias do mês, a reserva confirma na hora. Passou: vira pedido aos outros sócios. Até 60 dias à frente.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {podeReservar ? <FormularioReserva hoje={h} aerodromos={aerodromos} socios={opcoesSocios} meuSocioId={socioLogado} /> : <p className="text-sm text-marinho-300">Só sócio reserva.</p>}
@@ -290,13 +290,13 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
         </CardHeader>
         <CardContent>
           <ol className="list-decimal space-y-1 pl-5 text-sm">
-            <li>Cada sócio tem por mês <strong>uma semana (seg–qui)</strong> e <strong>um fim de semana (sex–dom)</strong>. Não existe semana de ninguém: você marca as datas que quiser.</li>
-            <li><strong>Quem marca primeiro leva.</strong> Enquanto o direito daquele tipo não foi usado no mês, a reserva confirma na hora.</li>
-            <li>Um período que pega dias de seg a qui usa a <strong>semana</strong>; dias de sex a dom usam o <strong>fim de semana</strong>. Um período que pega os dois usa os dois.</li>
-            <li>Já usou o direito do mês? A reserva a mais é um <strong>pedido</strong>: os outros recebem aviso. Qualquer &quot;preciso do avião&quot; cancela; sem resposta em 48 h, confirma.</li>
+            <li>Cada sócio tem no mês <strong>a sua parte dos dias</strong>, pela cota (hoje 1/3): dos <strong>dias de seg a qui</strong> e dos <strong>dias de sex a dom</strong>, contados separados e arredondados. Não existe semana de ninguém: você marca os dias que quiser.</li>
+            <li><strong>Quem marca primeiro leva.</strong> Cabendo na sua parte daquele mês, a reserva confirma na hora.</li>
+            <li>Cada dia de seg a qui reservado conta na parte de <strong>semana</strong>; cada dia de sex a dom, na de <strong>fim de semana</strong>. Uma reserva que passa de um mês para o outro conta os dias em cada mês.</li>
+            <li>Passou da sua parte? A reserva é um <strong>pedido</strong>: os outros recebem aviso. Qualquer &quot;preciso do avião&quot; cancela; sem resposta em 48 h, confirma.</li>
             <li><strong>Feriado prolongado, Natal e Ano Novo</strong> só confirmam com o &quot;concordo&quot; de todos os outros sócios.</li>
             <li>Reservas só até <strong>60 dias</strong> à frente e no máximo 30 dias seguidos.</li>
-            <li>Direito não usado no mês <strong>não acumula</strong>. Cancelar a reserva devolve o direito do mês.</li>
+            <li>Dia não usado no mês <strong>não acumula</strong>. Cancelar a reserva devolve os dias à sua parte.</li>
             <li>Manutenção, documento vencido e piloto indisponível <strong>bloqueiam</strong> a agenda e vencem qualquer reserva.</li>
           </ol>
         </CardContent>

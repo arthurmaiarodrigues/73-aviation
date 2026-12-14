@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import { usuarioDaSessao } from "@/lib/perfil";
 import { aeronaveAtiva, listarSocios } from "@/lib/dados/cadastros";
-import { listarBloqueios, listarReservas, tiposDoPeriodo, type Bloqueio, type Reserva } from "@/lib/dados/agenda";
+import { direitosDoMes, listarBloqueios, listarReservas, tiposDoPeriodo, type Bloqueio, type Reserva } from "@/lib/dados/agenda";
 import { DATA_BR, formatarCabecalho, nomeArquivo } from "@/lib/dados/exportacao";
 import { responderPlanilha } from "@/lib/dados/responder-planilha";
 import { data as fmtData, mesPorExtenso } from "@/lib/formato";
@@ -99,19 +99,21 @@ export async function GET(request: Request) {
     });
   }
 
-  // 3. Direito do mês: uma semana (seg–qui) e um fim de semana (sex–dom) por sócio.
-  const doMes = reservas.filter((r) => !r.pendente && r.inicio.slice(0, 7) === mesParam);
-  const usou = (socioId: string, tipo: "SEMANA" | "FDS") => doMes.find((r) => r.socio_id === socioId && tiposDoPeriodo(r.inicio.slice(0, 10), r.fim.slice(0, 10)).includes(tipo));
-  const periodo = (r: Reserva | undefined) => (r ? `USADA: ${fmtData(r.inicio.slice(0, 10))}${r.fim !== r.inicio ? ` A ${fmtData(r.fim.slice(0, 10))}` : ""}` : "LIVRE");
+  // 3. Direito do mês: a parte de cada sócio nos dias seg–qui e sex–dom (v55).
+  const partes = await direitosDoMes(aeronave.id, primeiro);
   const wdir = wb.addWorksheet("DIREITO DO MÊS");
   const colunasDir = [
     { header: "SÓCIO", key: "socio", width: 16 },
-    { header: "SEMANA (SEG–QUI)", key: "semana", width: 30 },
-    { header: "FIM DE SEMANA (SEX–DOM)", key: "fds", width: 30 },
+    { header: "PARTE", key: "parte", width: 10 },
+    { header: "SEG–QUI: DIREITO", key: "sd", width: 16 },
+    { header: "SEG–QUI: USADOS", key: "su", width: 16 },
+    { header: "SEX–DOM: DIREITO", key: "fd", width: 16 },
+    { header: "SEX–DOM: USADOS", key: "fu", width: 16 },
   ];
   wdir.columns = colunasDir;
   formatarCabecalho(wdir, colunasDir.length);
-  for (const s of socios) wdir.addRow({ socio: s.apelido, semana: periodo(usou(s.id, "SEMANA")), fds: periodo(usou(s.id, "FDS")) });
+  for (const p of partes)
+    wdir.addRow({ socio: p.apelido, parte: `${(p.parte * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`, sd: p.semana_direito, su: p.semana_usados, fd: p.fds_direito, fu: p.fds_usados });
 
   // 4. Bloqueios que tocam o mês.
   if (bloqueios.length > 0) {
@@ -133,7 +135,7 @@ export async function GET(request: Request) {
   const pedidos = reservas.filter((r) => r.pendente).length;
   const subtitulos = [
     `Mês: ${titulo} · ${reservas.length - pedidos} ${reservas.length - pedidos === 1 ? "reserva confirmada" : "reservas confirmadas"}${pedidos ? ` · ${pedidos} ${pedidos === 1 ? "pedido aguardando" : "pedidos aguardando"}` : ""}${bloqueios.length ? ` · ${bloqueios.length} ${bloqueios.length === 1 ? "período indisponível" : "períodos indisponíveis"}` : ""}`,
-    "Cada sócio tem por mês uma semana (seg–qui) e um fim de semana (sex–dom); usado o direito, a reserva vira pedido aos outros sócios.",
+    "Cada sócio tem a sua parte dos dias do mês (seg–qui e sex–dom, pela cota); passou da parte, a reserva vira pedido aos outros sócios.",
   ];
   return responderPlanilha(request, wb, nomeArquivo(`AGENDA ${titulo.toUpperCase()} PP-ZNM`), subtitulos, `AGENDA · ${titulo.toUpperCase()} · PP-ZNM`);
 }
