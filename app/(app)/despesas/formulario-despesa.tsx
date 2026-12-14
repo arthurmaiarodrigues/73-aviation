@@ -18,6 +18,8 @@ import { CRITERIOS, ROTULO_CRITERIO, type CriterioRateio } from "@/lib/tipos";
 import { data as fmtData, lerNumero, reais } from "@/lib/formato";
 import { casarVoo } from "@/lib/casar-voo";
 import type { DespesaLinha } from "@/lib/dados/financeiro";
+import type { AtalhoDasHoras } from "@/lib/dados/atalhos-periodo";
+import { cn } from "@/lib/utils";
 import { apagarDespesa, criarFornecedor, editarDespesa, salvarDespesa, type Resultado } from "./acoes";
 
 const INICIAL: Resultado = { ok: true, mensagem: "" };
@@ -34,7 +36,13 @@ export type VooResumo = {
   dividido?: boolean;
 };
 
-type ItemNota = { descricao: string; valor: string; voo_id: string };
+/** Item da nota: `voo_id` = de quem estava no voo; `criterio` = divisão própria (v53); nenhum = segue a despesa. */
+type ItemNota = { descricao: string; valor: string; voo_id: string; criterio: "" | "IGUAL" | "POR_HORAS" };
+
+/** O seletor de cada item guarda voo e critério num valor só. */
+const destinoDoItem = (i: ItemNota) => i.voo_id || (i.criterio ? `C:${i.criterio}` : "");
+const lerDestino = (v: string): Pick<ItemNota, "voo_id" | "criterio"> =>
+  v.startsWith("C:") ? { voo_id: "", criterio: v.slice(2) as ItemNota["criterio"] } : { voo_id: v, criterio: "" };
 
 /** "03/09 SNTF → SBSV · ARTHUR" — o voo no seletor de cada item. */
 function rotuloVoo(v: VooResumo): string {
@@ -68,6 +76,7 @@ export function FormularioDespesa({
   hoje,
   socioLogadoId,
   podeApagar,
+  atalhosHoras = [],
 }: {
   despesa?: DespesaLinha;
   socios: { id: string; apelido: string; cota: number }[];
@@ -77,6 +86,8 @@ export function FormularioDespesa({
   hoje: string;
   socioLogadoId: string | null;
   podeApagar: boolean;
+  /** Ciclos das revisões e "desde a revisão de N h" para o período das horas. */
+  atalhosHoras?: AtalhoDasHoras[];
 }) {
   const edicao = Boolean(despesa);
   const [estado, aoEnviar, pendente] = useEnvioSemLimpar(edicao ? editarDespesa : salvarDespesa, INICIAL);
@@ -110,11 +121,18 @@ export function FormularioDespesa({
   );
   const [desconto, setDesconto] = useState(despesa && despesa.desconto > 0 ? despesa.desconto.toFixed(2).replace(".", ",") : "");
   const [leitura, setLeitura] = useState<{ confianca: number; observacao: string; fornecedor: string | null } | null>(null);
-  const [itens, setItens] = useState<ItemNota[]>((despesa?.itens ?? []).map((i) => ({ descricao: i.descricao, valor: i.valor.toFixed(2).replace(".", ","), voo_id: i.voo_id ?? "" })));
+  const [itens, setItens] = useState<ItemNota[]>((despesa?.itens ?? []).map((i) => ({ descricao: i.descricao, valor: i.valor.toFixed(2).replace(".", ","), voo_id: i.voo_id ?? "", criterio: i.voo_id ? "" : (i.criterio ?? "") })));
+  const [periodoInicio, setPeriodoInicio] = useState(despesa?.periodo_inicio ?? "");
+  const [periodoFim, setPeriodoFim] = useState(despesa?.periodo_fim ?? "");
   const numero = (t: string) => lerNumero(t) ?? 0;
   const somaItens = itens.reduce((t, i) => t + numero(i.valor), 0);
   const itensDeVoo = itens.filter((i) => i.voo_id);
   const somaDeVoo = itensDeVoo.reduce((t, i) => t + numero(i.valor), 0);
+  const itensPorCota = itens.filter((i) => !i.voo_id && i.criterio === "IGUAL");
+  const itensPorHoras = itens.filter((i) => !i.voo_id && i.criterio === "POR_HORAS");
+  const somaDe = (l: ItemNota[]) => l.reduce((t, i) => t + numero(i.valor), 0);
+  const comDestino = itensDeVoo.length + itensPorCota.length + itensPorHoras.length;
+  const somaComDestino = somaDeVoo + somaDe(itensPorCota) + somaDe(itensPorHoras);
   // quanto vai para cada um só pelos itens ligados a voo (prévia; o banco faz a conta final)
   const previaPorVoo = useMemo(() => {
     const mapa = new Map<string, number>();
@@ -128,7 +146,7 @@ export function FormularioDespesa({
   }, [itens, voosRecentes]);
   /** Liga cada item ao voo da data/aeródromo que ele cita (só os ainda sem voo). */
   const acharVoos = (lista: ItemNota[], dataNota: string) =>
-    lista.map((i) => (i.voo_id ? i : { ...i, voo_id: casarVoo(i.descricao, voosRecentes, dataNota) ?? "" }));
+    lista.map((i) => (i.voo_id || i.criterio ? i : { ...i, voo_id: casarVoo(i.descricao, voosRecentes, dataNota) ?? "" }));
   const descontoNumero = numero(desconto);
   const valorNota = numero(valor);
   const valorPago = Math.round(Math.max(0, valorNota - descontoNumero) * 100) / 100;
@@ -198,7 +216,7 @@ export function FormularioDespesa({
       const cat = categorias.find((c) => c.nome === lido.categoria);
       if (cat) setCategoriaId(String(cat.id));
       const lidos = acharVoos(
-        (lido.itens ?? []).map((i) => ({ descricao: i.descricao, valor: i.valor.toFixed(2).replace(".", ","), voo_id: "" })),
+        (lido.itens ?? []).map((i) => ({ descricao: i.descricao, valor: i.valor.toFixed(2).replace(".", ","), voo_id: "", criterio: "" as const })),
         lido.data ?? data,
       );
       setItens(lidos);
@@ -433,17 +451,48 @@ export function FormularioDespesa({
           </div>
         )}
 
-        {criterio === "POR_HORAS" && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="periodo_inicio">Horas de (em branco = mês da despesa)</Label>
-              <Input id="periodo_inicio" name="periodo_inicio" type="date" defaultValue={despesa?.periodo_inicio ?? ""} />
+        {(criterio === "POR_HORAS" || itensPorHoras.length > 0) && (
+          <div className="space-y-2 rounded-lg border border-marinho-100 p-4 dark:border-marinho-300">
+            <p className="text-sm font-semibold">
+              {criterio === "POR_HORAS" ? "Horas voadas de qual período?" : "Horas voadas de qual período? (para os itens divididos por horas)"}
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="periodo_inicio">De (em branco = mês da despesa)</Label>
+                <Input id="periodo_inicio" name="periodo_inicio" type="date" value={periodoInicio} onChange={(e) => setPeriodoInicio(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="periodo_fim">até</Label>
+                <Input id="periodo_fim" name="periodo_fim" type="date" value={periodoFim} onChange={(e) => setPeriodoFim(e.target.value)} />
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="periodo_fim">até</Label>
-              <Input id="periodo_fim" name="periodo_fim" type="date" defaultValue={despesa?.periodo_fim ?? ""} />
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-marinho-300">Atalhos:</span>
+              {[{ rotulo: "Mês da despesa", de: "", ate: "" as string | null }, ...atalhosHoras].map((a) => {
+                const ate = a.ate ?? data;
+                const marcado = periodoInicio === a.de && periodoFim === (a.de ? ate : "");
+                return (
+                  <button
+                    key={a.rotulo}
+                    type="button"
+                    onClick={() => {
+                      setPeriodoInicio(a.de);
+                      setPeriodoFim(a.de ? ate : "");
+                    }}
+                    className={cn("rounded border px-2 py-1 text-left", marcado ? "border-laranja bg-laranja/10 font-semibold" : "border-marinho-100 hover:border-laranja dark:border-marinho-300")}
+                  >
+                    {a.rotulo}
+                    {a.de && a.ate === null ? ` até ${fmtData(data)}` : ""}
+                  </button>
+                );
+              })}
             </div>
+            {periodoInicio && periodoFim && periodoInicio > periodoFim && <p className="text-xs text-erro">A data de início está depois da data final.</p>}
           </div>
+        )}
+
+        {criterio === "MANUAL" && comDestino > 0 && (
+          <Alerta tom="atencao">No rateio manual os percentuais valem para a nota inteira: a divisão escolhida em cada item não é usada.</Alerta>
         )}
 
         {criterio === "MANUAL" && (
@@ -481,18 +530,18 @@ export function FormularioDespesa({
         </div>
         )}
 
-        {/* Itens da nota: ligados a um voo, cobram de quem voou; o resto segue o rateio escolhido. */}
+        {/* Itens da nota: cada um pode ir para o voo, pela cota ou pelas horas; o resto segue o rateio escolhido. */}
         <div className="space-y-2 rounded-lg border border-marinho-100 p-4 dark:border-marinho-300">
-          <input type="hidden" name="itens_json" value={JSON.stringify(itens.map((i) => ({ descricao: i.descricao, valor: numero(i.valor), ...(i.voo_id ? { voo_id: i.voo_id } : {}) })))} />
+          <input type="hidden" name="itens_json" value={JSON.stringify(itens.map((i) => ({ descricao: i.descricao, valor: numero(i.valor), ...(i.voo_id ? { voo_id: i.voo_id } : i.criterio ? { criterio: i.criterio } : {}) })))} />
           <div className="flex items-center justify-between">
             <Label>Itens da nota {itens.length > 0 && <span className="text-marinho-300">({itens.length})</span>}</Label>
             <span className="flex gap-1">
-              {itens.length > 0 && voosRecentes.length > 0 && itens.some((i) => !i.voo_id) && (
+              {itens.length > 0 && voosRecentes.length > 0 && itens.some((i) => !i.voo_id && !i.criterio) && (
                 <Button type="button" variant="fantasma" size="pequeno" onClick={() => setItens((l) => acharVoos(l, data))}>
                   achar os voos pela data
                 </Button>
               )}
-              <Button type="button" variant="fantasma" size="pequeno" onClick={() => setItens((l) => [...l, { descricao: "", valor: "", voo_id: "" }])}>
+              <Button type="button" variant="fantasma" size="pequeno" onClick={() => setItens((l) => [...l, { descricao: "", valor: "", voo_id: "", criterio: "" }])}>
                 + item
               </Button>
             </span>
@@ -505,42 +554,61 @@ export function FormularioDespesa({
               <Button type="button" variant="fantasma" size="pequeno" onClick={() => setItens((l) => l.filter((_, j) => j !== idx))} aria-label="Tirar item">
                 tirar
               </Button>
-              {voosRecentes.length > 0 && (
-                <Select
-                  value={i.voo_id}
-                  onChange={(e) => setItens((l) => l.map((x, j) => (j === idx ? { ...x, voo_id: e.target.value } : x)))}
-                  aria-label="Voo do item"
-                  className={i.voo_id ? "col-span-3 h-9 text-sm" : "col-span-3 h-9 text-sm text-marinho-300"}
-                >
-                  <option value="">sem voo — segue o rateio da despesa</option>
-                  {voosRecentes.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {rotuloVoo(v)}
-                    </option>
-                  ))}
-                </Select>
-              )}
+              <Select
+                value={destinoDoItem(i)}
+                onChange={(e) => setItens((l) => l.map((x, j) => (j === idx ? { ...x, ...lerDestino(e.target.value) } : x)))}
+                aria-label="Como dividir este item"
+                className={destinoDoItem(i) ? "col-span-3 h-9 text-sm" : "col-span-3 h-9 text-sm text-marinho-300"}
+              >
+                <option value="">segue o rateio da despesa — {rotuloCriterio(criterio).toLowerCase()}</option>
+                <option value="C:IGUAL">por cota — partes iguais entre os sócios</option>
+                <option value="C:POR_HORAS">por horas voadas — no período escolhido</option>
+                {voosRecentes.length > 0 && (
+                  <optgroup label="cobrar de quem estava no voo">
+                    {voosRecentes.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {rotuloVoo(v)}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </Select>
             </div>
           ))}
-          {itensDeVoo.length > 0 && (
-            <div className="rounded-md bg-areia-200 p-3 text-sm dark:bg-marinho-700">
+          {comDestino > 0 && (
+            <div className="space-y-1 rounded-md bg-areia-200 p-3 text-sm dark:bg-marinho-700">
               <p>
                 <strong>
-                  {itensDeVoo.length} de {itens.length} itens
+                  {comDestino} de {itens.length} itens
                 </strong>{" "}
-                cobrados de quem estava em cada voo ({reais(somaDeVoo)}):
+                com divisão própria ({reais(somaComDestino)}):
               </p>
-              <ul className="mt-1 space-y-0.5">
+              <ul className="space-y-0.5">
+                {itensPorCota.length > 0 && (
+                  <li className="flex justify-between gap-3">
+                    <span>Por cota — partes iguais ({itensPorCota.length})</span>
+                    <span className="tabular">{reais(somaDe(itensPorCota))}</span>
+                  </li>
+                )}
+                {itensPorHoras.length > 0 && (
+                  <li className="flex justify-between gap-3">
+                    <span>
+                      Por horas voadas ({itensPorHoras.length}) —{" "}
+                      {periodoInicio || periodoFim ? `${periodoInicio ? fmtData(periodoInicio) : "início do mês"} a ${periodoFim ? fmtData(periodoFim) : "fim do mês"}` : "mês da despesa"}
+                    </span>
+                    <span className="tabular">{reais(somaDe(itensPorHoras))}</span>
+                  </li>
+                )}
                 {previaPorVoo.map(([quem, total]) => (
                   <li key={quem} className="flex justify-between gap-3">
-                    <span>{quem}</span>
+                    <span>Voo — {quem}</span>
                     <span className="tabular">{reais(total)}</span>
                   </li>
                 ))}
               </ul>
-              {valorNota - somaDeVoo > 0.004 && (
-                <p className="mt-1 text-marinho-300">
-                  O resto ({reais(Math.max(0, valorNota - somaDeVoo))}) segue o rateio escolhido acima ({(criterio === "PELO_VOO" ? ROTULO_CRITERIO.IGUAL : rotuloCriterio(criterio)).toLowerCase()}).
+              {valorNota - somaComDestino > 0.004 && (
+                <p className="text-marinho-300">
+                  O resto ({reais(Math.max(0, valorNota - somaComDestino))}) segue o rateio escolhido acima ({rotuloCriterio(criterio).toLowerCase()}).
                 </p>
               )}
             </div>

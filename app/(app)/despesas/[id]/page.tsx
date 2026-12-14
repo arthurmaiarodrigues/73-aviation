@@ -7,6 +7,7 @@ import { exigirValores } from "@/lib/perfil";
 import { aeronaveAtiva, listarCategorias, listarFornecedores, listarSocios } from "@/lib/dados/cadastros";
 import { buscarDespesa, urlDoComprovante } from "@/lib/dados/financeiro";
 import { listarVoos } from "@/lib/dados/voos";
+import { atalhosDasHoras } from "@/lib/dados/atalhos-periodo";
 import { data as fmtData, horas as fmtHoras, hoje, percentual, reais } from "@/lib/formato";
 import { ROTULO_CRITERIO } from "@/lib/tipos";
 import { ratearProporcional } from "@/lib/proporcional";
@@ -35,13 +36,19 @@ export default async function PaginaDespesa({
     despesa.desconto > 0 && despesa.itens.length > 0 ? ratearProporcional(despesa.itens.map((i) => i.valor), despesa.valor) : null;
 
   const aeronave = await aeronaveAtiva();
-  const [socios, categorias, fornecedores, voos, comprovante] = await Promise.all([
+  const [socios, categorias, fornecedores, voos, comprovante, atalhosHoras] = await Promise.all([
     listarSocios({ somenteAtivos: true }),
     listarCategorias(),
     listarFornecedores(),
     listarVoos(aeronave.id, {}, 120),
     urlDoComprovante(despesa.comprovante_path),
+    atalhosDasHoras(aeronave.id),
   ]);
+  const periodoHoras =
+    despesa.periodo_inicio || despesa.periodo_fim
+      ? `${despesa.periodo_inicio ? fmtData(despesa.periodo_inicio) : "início do mês"} a ${despesa.periodo_fim ? fmtData(despesa.periodo_fim) : "fim do mês"}`
+      : "no mês da despesa";
+  const temItemPorHoras = despesa.itens.some((i) => !i.voo_id && i.criterio === "POR_HORAS");
 
   const podeEditar = usuario.perfil === "admin" || despesa.autor_id === usuario.id;
   /** Item ligado a um voo: de quem é cobrado (schema_v47). */
@@ -88,6 +95,8 @@ export default async function PaginaDespesa({
                   <span>
                     {i.descricao}
                     {i.voo_id && <span className="block text-xs text-marinho-300">{quemPagaItem(i.voo_id)}</span>}
+                    {!i.voo_id && i.criterio === "IGUAL" && <span className="block text-xs text-marinho-300">por cota — partes iguais entre os sócios</span>}
+                    {!i.voo_id && i.criterio === "POR_HORAS" && <span className="block text-xs text-marinho-300">por horas voadas ({periodoHoras})</span>}
                   </span>
                   <span className="flex items-baseline gap-3">
                     <span className={cn("tabular", comDesconto ? "text-marinho-300 line-through" : "font-semibold")}>{reais(i.valor)}</span>
@@ -117,7 +126,7 @@ export default async function PaginaDespesa({
             )}
           </CardTitle>
           <span className="text-sm text-marinho-300">
-            {despesa.tanque === "COMPRA" ? (despesa.rateios.some((r) => r.litros_base) ? "Por litros retirados do tanque desde a compra anterior" : "Igual — estoque inicial do tanque") : despesa.rateio_pelo_voo && despesa.voo_id ? `Pelo voo — ${quemPagaItem(despesa.voo_id)}` : ROTULO_CRITERIO[despesa.criterio]}
+            {despesa.tanque === "COMPRA" ? (despesa.rateios.some((r) => r.litros_base) ? "Por litros retirados do tanque desde a compra anterior" : "Igual — estoque inicial do tanque") : despesa.rateio_pelo_voo && despesa.voo_id ? `Pelo voo — ${quemPagaItem(despesa.voo_id)}` : despesa.criterio === "POR_HORAS" ? `${ROTULO_CRITERIO.POR_HORAS} (${periodoHoras})` : ROTULO_CRITERIO[despesa.criterio]}
             {despesa.socio_direto ? ` — ${despesa.socio_direto}` : ""}
           </span>
         </CardHeader>
@@ -126,7 +135,7 @@ export default async function PaginaDespesa({
             <TabelaCabecalho>
               <tr>
                 <Cabecalho>Sócio</Cabecalho>
-                {despesa.criterio === "POR_HORAS" && <Cabecalho numerico>Horas base</Cabecalho>}
+                {(despesa.criterio === "POR_HORAS" || temItemPorHoras) && <Cabecalho numerico>Horas base</Cabecalho>}
                 {despesa.tanque === "COMPRA" && <Cabecalho numerico>Litros</Cabecalho>}
                 <Cabecalho numerico>%</Cabecalho>
                 <Cabecalho numerico>Parte</Cabecalho>
@@ -136,7 +145,7 @@ export default async function PaginaDespesa({
               {despesa.rateios.map((r) => (
                 <TabelaLinha key={r.socio_id}>
                   <Celula>{r.apelido}</Celula>
-                  {despesa.criterio === "POR_HORAS" && <Celula numerico>{fmtHoras(r.horas_base)}</Celula>}
+                  {(despesa.criterio === "POR_HORAS" || temItemPorHoras) && <Celula numerico>{fmtHoras(r.horas_base)}</Celula>}
                   {despesa.tanque === "COMPRA" && <Celula numerico>{r.litros_base !== null ? `${String(r.litros_base).replace(".", ",")} L` : "—"}</Celula>}
                   <Celula numerico>{percentual(r.percentual, 2)}</Celula>
                   <Celula numerico className="font-semibold">{reais(r.valor)}</Celula>
@@ -172,6 +181,7 @@ export default async function PaginaDespesa({
               hoje={hoje()}
               socioLogadoId={usuario.socioId}
               podeApagar={usuario.perfil === "admin"}
+              atalhosHoras={atalhosHoras}
             />
           </div>
         </details>

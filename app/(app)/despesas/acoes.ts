@@ -59,7 +59,7 @@ type Campos = {
   periodo_fim: string | null;
   comprovante_path: string | null;
   observacao: string | null;
-  itens: { descricao: string; valor: number; voo_id?: string }[];
+  itens: ItemDaNota[];
   /** Rateio "pelo voo" (v49): a despesa vai para quem estava no voo, na divisão dele. */
   rateio_pelo_voo: boolean;
   /** Só vai junto quando é pelo voo — fora disso não mexe no voo já ligado. */
@@ -91,6 +91,8 @@ function lerCampos(form: FormData): { ok: true; campos: Campos; manuais: { socio
     if (Math.abs(soma - 100) > 0.01) return { ok: false, mensagem: `Os percentuais somam ${soma.toFixed(2).replace(".", ",")} %; precisam somar 100 %.` };
   }
 
+  const itens = itensDaNota(form);
+  const usaHoras = criterio === "POR_HORAS" || itens.some((i) => i.criterio === "POR_HORAS");
   const pagadorBruto = texto(form, "pagador");
   return {
     ok: true,
@@ -107,11 +109,12 @@ function lerCampos(form: FormData): { ok: true; campos: Campos; manuais: { socio
       pago_pelos_socios: pagadorBruto === "SOCIOS",
       criterio,
       socio_direto_id: criterio === "DIRETO" ? socio_direto_id : null,
-      periodo_inicio: criterio === "POR_HORAS" ? texto(form, "periodo_inicio") : null,
-      periodo_fim: criterio === "POR_HORAS" ? texto(form, "periodo_fim") : null,
+      // o período vale para a despesa por horas e para os itens por horas (v53)
+      periodo_inicio: usaHoras ? texto(form, "periodo_inicio") : null,
+      periodo_fim: usaHoras ? texto(form, "periodo_fim") : null,
       comprovante_path: texto(form, "comprovante_path"),
       observacao: texto(form, "observacao"),
-      itens: itensDaNota(form),
+      itens,
       rateio_pelo_voo: peloVoo,
       ...(vooRateio ? { voo_id: vooRateio } : {}),
     },
@@ -129,18 +132,24 @@ function pagadoresDoForm(form: FormData): { socio_id: string; valor: number }[] 
 
 /**
  * Itens discriminados na nota (campo `itens_json`). Item com `voo_id` é
- * cobrado de quem estava naquele voo (o banco faz a conta, schema_v47).
+ * cobrado de quem estava naquele voo (o banco faz a conta, schema_v47); item
+ * com `criterio` (IGUAL ou POR_HORAS) tem divisão própria (v53). O voo manda.
  */
-function itensDaNota(form: FormData): { descricao: string; valor: number; voo_id?: string }[] {
+type ItemDaNota = { descricao: string; valor: number; voo_id?: string; criterio?: "IGUAL" | "POR_HORAS" };
+function itensDaNota(form: FormData): ItemDaNota[] {
   const bruto = texto(form, "itens_json");
   if (!bruto) return [];
   try {
-    const lista = JSON.parse(bruto) as { descricao?: string; valor?: number; voo_id?: string | null }[];
+    const lista = JSON.parse(bruto) as { descricao?: string; valor?: number; voo_id?: string | null; criterio?: string | null }[];
     return lista
       .map((i) => ({
         descricao: String(i.descricao ?? "").trim().toUpperCase().slice(0, 120),
         valor: Math.round(Number(i.valor ?? 0) * 100) / 100,
-        ...(typeof i.voo_id === "string" && UUID.test(i.voo_id) ? { voo_id: i.voo_id } : {}),
+        ...(typeof i.voo_id === "string" && UUID.test(i.voo_id)
+          ? { voo_id: i.voo_id }
+          : i.criterio === "IGUAL" || i.criterio === "POR_HORAS"
+            ? { criterio: i.criterio as "IGUAL" | "POR_HORAS" }
+            : {}),
       }))
       .filter((i) => i.descricao && Number.isFinite(i.valor) && i.valor > 0)
       .slice(0, 100);

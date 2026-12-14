@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { exigirLancamento } from "@/lib/perfil";
 import { aeronaveAtiva, listarCategorias, listarFornecedores, listarSocios } from "@/lib/dados/cadastros";
 import { listarVoos } from "@/lib/dados/voos";
+import { atalhosDasHoras } from "@/lib/dados/atalhos-periodo";
 import { hoje } from "@/lib/formato";
 import { FormularioDespesa } from "../formulario-despesa";
 
@@ -11,11 +12,12 @@ export const metadata: Metadata = { title: "Nova despesa" };
 export default async function PaginaNovaDespesa() {
   const usuario = await exigirLancamento();
   const aeronave = await aeronaveAtiva();
-  const [socios, categorias, fornecedores, voos] = await Promise.all([
+  const [socios, categorias, fornecedores, voos, atalhosHoras] = await Promise.all([
     listarSocios({ somenteAtivos: true }),
     listarCategorias(),
     listarFornecedores(),
     listarVoos(aeronave.id, {}, 120),
+    atalhosDasHoras(aeronave.id),
   ]);
 
   return (
@@ -31,6 +33,7 @@ export default async function PaginaNovaDespesa() {
           hoje={hoje()}
           socioLogadoId={usuario.socioId}
           podeApagar={false}
+          atalhosHoras={atalhosHoras}
         />
       </div>
     </div>
