@@ -103,6 +103,10 @@ export function FormularioDespesa({
       : (socioLogadoId ?? "CAIXA"),
   );
   const [comprovante, setComprovante] = useState<string | null>(despesa?.comprovante_path ?? null);
+  // comprovante do PAGAMENTO (v54): só no lançamento; depois, pela ficha da despesa
+  const [pagamento, setPagamento] = useState<string | null>(null);
+  const [enviandoPagamento, setEnviandoPagamento] = useState(false);
+  const [erroPagamento, setErroPagamento] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [erroArquivo, setErroArquivo] = useState<string | null>(null);
   const [listaFornecedores, setListaFornecedores] = useState(fornecedores);
@@ -202,6 +206,15 @@ export function FormularioDespesa({
     if (leituraPromessa) await leituraPromessa;
   }
 
+  async function tratarPagamento(arquivo: File) {
+    setErroPagamento(null);
+    setEnviandoPagamento(true);
+    const r = await enviarArquivo(arquivo, "comprovantes", "PAGAMENTO - DESPESA");
+    setEnviandoPagamento(false);
+    if (!r.ok) return setErroPagamento(r.mensagem);
+    setPagamento(r.caminho);
+  }
+
   async function lerComprovanteNoServidor(arquivo: File) {
     setLendo(true);
     try {
@@ -249,6 +262,7 @@ export function FormularioDespesa({
       <form onSubmit={aoEnviar} className="space-y-5">
         {despesa && <input type="hidden" name="id" value={despesa.id} />}
         <input type="hidden" name="comprovante_path" value={comprovante ?? ""} />
+        {!edicao && <input type="hidden" name="pagamento_path" value={pagamento ?? ""} />}
         {estado.mensagem && <Alerta tom={estado.ok ? "ok" : "erro"}>{estado.mensagem}</Alerta>}
 
         {!edicao && (
@@ -628,6 +642,27 @@ export function FormularioDespesa({
             </div>
           )}
         </div>
+
+        {!edicao && (
+          <div className="space-y-1.5">
+            <Label>Comprovante de pagamento (opcional)</Label>
+            <ZonaDeArquivo
+              onArquivo={tratarPagamento}
+              ocupado={enviandoPagamento}
+              compacta={Boolean(pagamento)}
+              local
+              titulo={
+                pagamento
+                  ? "Comprovante de pagamento anexado. Arquivo errado? Arraste outro ou escolha."
+                  : "PIX, TED ou boleto pago: arraste aqui, escolha ou clique na área e cole (Ctrl+V)"
+              }
+              rodape="Também dá para anexar depois, na ficha da despesa."
+            >
+              {pagamento && <p className="text-xs text-ok">anexado</p>}
+              {erroPagamento && <p className="text-xs text-erro">{erroPagamento}</p>}
+            </ZonaDeArquivo>
+          </div>
+        )}
 
         <div className="space-y-1.5">
           <Label htmlFor="observacao">Observação</Label>

@@ -42,6 +42,7 @@ export async function GET(request: Request) {
     { header: "DESCONTO", key: "desconto", width: 12, style: { numFmt: MOEDA } },
     ...socios.map((s) => ({ header: s.apelido, key: `s_${s.id}`, width: 14, style: { numFmt: MOEDA } })),
     { header: "SITUAÇÃO", key: "status", width: 12 },
+    { header: "COMPROVANTE DE PAGAMENTO", key: "pagamento", width: 14 },
     { header: "OBSERVAÇÃO", key: "obs", width: 30 },
   ];
   ws.columns = colunas;
@@ -58,6 +59,7 @@ export async function GET(request: Request) {
       valor: d.valor,
       desconto: d.desconto > 0 ? d.desconto : null,
       status: d.status,
+      pagamento: d.pagamento_path ? "SIM" : "",
       obs: d.observacao ?? "",
     };
     for (const r of d.rateios) linha[`s_${r.socio_id}`] = r.valor;

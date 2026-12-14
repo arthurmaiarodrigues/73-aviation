@@ -9,7 +9,7 @@ import { buscarDespesa, urlDoComprovante } from "@/lib/dados/financeiro";
 import { listarVoos } from "@/lib/dados/voos";
 import { atalhosDasHoras } from "@/lib/dados/atalhos-periodo";
 import { data as fmtData, horas as fmtHoras, hoje, percentual, reais } from "@/lib/formato";
-import { ROTULO_CRITERIO } from "@/lib/tipos";
+import { ROTULO_CRITERIO, veValores } from "@/lib/tipos";
 import { ratearProporcional } from "@/lib/proporcional";
 import { cn } from "@/lib/utils";
 import { Alerta } from "@/components/ui/alerta";
@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Cabecalho, Celula, Tabela, TabelaCabecalho, TabelaCorpo, TabelaLinha } from "@/components/ui/tabela";
 import { FormularioDespesa } from "../formulario-despesa";
+import { PagamentoDaDespesa } from "./pagamento";
 
 export const metadata: Metadata = { title: "Despesa" };
 
@@ -36,13 +37,14 @@ export default async function PaginaDespesa({
     despesa.desconto > 0 && despesa.itens.length > 0 ? ratearProporcional(despesa.itens.map((i) => i.valor), despesa.valor) : null;
 
   const aeronave = await aeronaveAtiva();
-  const [socios, categorias, fornecedores, voos, comprovante, atalhosHoras] = await Promise.all([
+  const [socios, categorias, fornecedores, voos, comprovante, atalhosHoras, comprovantePagamento] = await Promise.all([
     listarSocios({ somenteAtivos: true }),
     listarCategorias(),
     listarFornecedores(),
     listarVoos(aeronave.id, {}, 120),
     urlDoComprovante(despesa.comprovante_path),
     atalhosDasHoras(aeronave.id),
+    urlDoComprovante(despesa.pagamento_path),
   ]);
   const periodoHoras =
     despesa.periodo_inicio || despesa.periodo_fim
@@ -162,9 +164,24 @@ export default async function PaginaDespesa({
           </Tabela>
           {comprovante && (
             <a href={comprovante} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-laranja-700 hover:underline">
-              <Paperclip className="size-4" /> Abrir comprovante
+              <Paperclip className="size-4" /> Abrir comprovante da nota
             </a>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Comprovante de pagamento</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <PagamentoDaDespesa
+            despesaId={despesa.id}
+            url={comprovantePagamento}
+            anexadoEm={despesa.pagamento_em}
+            podeAnexar={veValores(usuario.perfil)}
+            podeTirar={usuario.perfil === "admin" || despesa.autor_id === usuario.id}
+          />
         </CardContent>
       </Card>
 

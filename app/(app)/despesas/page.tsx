@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { atalhosDePeriodo } from "@/lib/dados/atalhos-periodo";
 import { Exportar } from "@/components/exportar";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Plus, Receipt } from "lucide-react";
 
 import { exigirValores } from "@/lib/perfil";
 import { aeronaveAtiva, listarCategorias, listarSocios } from "@/lib/dados/cadastros";
@@ -123,7 +123,14 @@ export default async function PaginaDespesas({ searchParams }: { searchParams: P
               </Celula>
               <Celula numerico className="font-semibold">{reais(d.valor)}</Celula>
               <Celula>
-                <Badge variant={d.status === "RATEADA" ? "ok" : d.status === "PENDENTE" ? "atencao" : "info"}>{d.status.toLowerCase()}</Badge>
+                <span className="inline-flex items-center gap-1.5">
+                  <Badge variant={d.status === "RATEADA" ? "ok" : d.status === "PENDENTE" ? "atencao" : "info"}>{d.status.toLowerCase()}</Badge>
+                  {d.pagamento_path && (
+                    <span title="Tem comprovante de pagamento" aria-label="Tem comprovante de pagamento">
+                      <Receipt className="size-4 text-ok" />
+                    </span>
+                  )}
+                </span>
               </Celula>
             </TabelaLinha>
           ))}

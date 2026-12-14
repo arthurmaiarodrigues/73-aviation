@@ -31,6 +31,9 @@ export type DespesaLinha = {
   periodo_fim: string | null;
   status: StatusDespesa;
   comprovante_path: string | null;
+  /** Comprovante do PAGAMENTO (PIX, TED, boleto pago) — v54; a nota é `comprovante_path`. */
+  pagamento_path: string | null;
+  pagamento_em: string | null;
   voo_id: string | null;
   /** Rateio "pelo voo" (v49): vai para quem estava no voo `voo_id`, na divisão dele. */
   rateio_pelo_voo: boolean;
@@ -38,7 +41,6 @@ export type DespesaLinha = {
   autor_id: string | null;
   /** Compra para o tanque do hangar: rateio por litros retirados desde a compra anterior. */
   tanque: "COMPRA" | "RETIRADA" | null;
-  /** Linhas da nota. Item com voo_id é cobrado de quem estava no voo (schema_v47); o resto segue o critério. */
   /** Linhas da nota. `voo_id`: cobrado de quem estava no voo; `criterio`: divisão própria do item (v53); nenhum = segue a despesa. */
   itens: { descricao: string; valor: number; voo_id: string | null; criterio: CriterioDoItem | null }[];
   rateios: { socio_id: string; apelido: string; percentual: number; valor: number; horas_base: number | null; litros_base: number | null }[];
@@ -59,7 +61,7 @@ export type FiltroDespesas = {
 };
 
 const SELECT = `id, data, descricao, categoria_id, fornecedor_id, valor, desconto, pagador_socio_id, pago_pelos_socios, criterio, socio_direto_id,
-  periodo_inicio, periodo_fim, status, comprovante_path, voo_id, rateio_pelo_voo, observacao, autor_id, tanque, itens,
+  periodo_inicio, periodo_fim, status, comprovante_path, pagamento_path, pagamento_em, voo_id, rateio_pelo_voo, observacao, autor_id, tanque, itens,
   categorias_despesa ( nome ), fornecedores ( nome ),
   pagador:socios!despesas_pagador_socio_id_fkey ( apelido ),
   direto:socios!despesas_socio_direto_id_fkey ( apelido ),
@@ -69,7 +71,7 @@ const SELECT = `id, data, descricao, categoria_id, fornecedor_id, valor, descont
 type Bruta = {
   id: string; data: string; descricao: string; categoria_id: number; fornecedor_id: string | null; valor: string; desconto?: string | null;
   pagador_socio_id: string | null; pago_pelos_socios: boolean; criterio: CriterioRateio; socio_direto_id: string | null;
-  periodo_inicio: string | null; periodo_fim: string | null; status: StatusDespesa; comprovante_path: string | null;
+  periodo_inicio: string | null; periodo_fim: string | null; status: StatusDespesa; comprovante_path: string | null; pagamento_path?: string | null; pagamento_em?: string | null;
   voo_id: string | null; rateio_pelo_voo?: boolean | null; observacao: string | null; autor_id: string | null;
   categorias_despesa: { nome: string } | null; fornecedores: { nome: string } | null;
   pagador: { apelido: string } | null; direto: { apelido: string } | null;
@@ -108,6 +110,8 @@ function mapear(d: Bruta): DespesaLinha {
     periodo_fim: d.periodo_fim,
     status: d.status,
     comprovante_path: d.comprovante_path,
+    pagamento_path: d.pagamento_path ?? null,
+    pagamento_em: d.pagamento_em ?? null,
     voo_id: d.voo_id,
     rateio_pelo_voo: d.rateio_pelo_voo === true,
     observacao: d.observacao,

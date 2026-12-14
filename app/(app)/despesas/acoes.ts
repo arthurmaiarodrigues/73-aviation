@@ -237,6 +237,10 @@ export async function salvarDespesa(_anterior: Resultado, form: FormData): Promi
   const erroPagadores = await gravarPagadores(criada.id, form);
   if (erroPagadores) return desfazer(erroPagadores);
 
+  // Comprovante do pagamento junto do lançamento (acessório: se falhar, anexa-se pela ficha).
+  const pagamento = texto(form, "pagamento_path");
+  if (pagamento) await supabase.rpc("anexar_pagamento_despesa", { p_despesa: criada.id, p_caminho: pagamento });
+
   revalidatePath("/despesas");
   revalidatePath("/extratos");
   revalidatePath("/inicio");
@@ -287,6 +291,22 @@ export async function apagarDespesa(id: string): Promise<Resultado> {
   revalidatePath("/extratos");
   revalidatePath("/inicio");
   redirect("/despesas?apagada=1");
+}
+
+/**
+ * Comprovante do pagamento (PIX, TED, boleto pago) — v54. Admin ou sócio;
+ * caminho nulo tira o anexo. Passa mesmo com o mês fechado (é só o papel).
+ */
+export async function anexarPagamento(id: string, caminho: string | null): Promise<Resultado> {
+  const { user, usuario } = await usuarioDaSessao();
+  if (!user || !usuario?.ativo || !veValores(usuario.perfil)) return { ok: false, mensagem: "Sem permissão para anexar." };
+  if (!UUID.test(id)) return { ok: false, mensagem: "Despesa inválida." };
+  const supabase = await criarClienteServidor();
+  const { error } = await supabase.rpc("anexar_pagamento_despesa", { p_despesa: id, p_caminho: caminho });
+  if (error) return { ok: false, mensagem: traduzir(error.message) };
+  revalidatePath(`/despesas/${id}`);
+  revalidatePath("/despesas");
+  return { ok: true, mensagem: caminho ? "Comprovante de pagamento anexado." : "Comprovante de pagamento tirado." };
 }
 
 /** Fornecedor novo direto do formulário de despesa. */
