@@ -3,6 +3,7 @@ import { Exportar } from "@/components/exportar";
 
 import { exigirSessao } from "@/lib/perfil";
 import { criarClienteServidor } from "@/lib/supabase/server";
+import { ListaOrdenavel } from "@/components/lista-ordenavel";
 import { aeronaveAtiva, listarAerodromos, listarFornecedores, listarSocios } from "@/lib/dados/cadastros";
 import { NovoAcesso, BotaoLinkAcesso } from "./novo-acesso";
 import { AvisoDeTeste } from "./aviso-teste";
@@ -191,9 +192,16 @@ export default async function PaginaCadastros() {
           <CardDescription>Os pilotos que voam o avião. Remover apaga o cadastro; os voos antigos dele ficam sem piloto.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <ul className="grid gap-2">
+          <ListaOrdenavel
+            className="grid gap-2"
+            opcoes={[
+              { chave: "nome", rotulo: "Nome (A–Z)" },
+              { chave: "ativo", rotulo: "Ativos primeiro", sentido: "asc" },
+              { chave: "validade", rotulo: "Validade da licença (vence antes primeiro)", sentido: "asc" },
+            ]}
+          >
             {(pilotos ?? []).map((p) => (
-              <li key={p.id}>
+              <li key={p.id} data-ordem-nome={p.nome} data-ordem-ativo={p.ativo ? 0 : 1} data-ordem-validade={p.validade_licenca ?? ""}>
                 <details className="rounded border border-marinho-100 p-3 dark:border-marinho-300">
                   <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
                     <span className="font-semibold">{p.nome}</span>
@@ -219,7 +227,7 @@ export default async function PaginaCadastros() {
                 </details>
               </li>
             ))}
-          </ul>
+          </ListaOrdenavel>
           {admin && (
             <details className="rounded border border-dashed border-marinho-300 p-3">
               <summary className="cursor-pointer text-sm font-semibold text-laranja-700">+ Piloto</summary>
@@ -243,14 +251,22 @@ export default async function PaginaCadastros() {
             <CardTitle>Fornecedores</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <ul className="grid gap-1 text-sm sm:grid-cols-3">
+            <ListaOrdenavel
+              className="grid gap-1 text-sm sm:grid-cols-3"
+              opcoes={[
+                { chave: "nome", rotulo: "Nome (A–Z)" },
+                { chave: "nome", rotulo: "Nome (Z–A)", sentido: "desc" },
+                { chave: "tipo", rotulo: "Tipo (PF / PJ)", sentido: "asc" },
+                { chave: "cidade", rotulo: "Cidade", sentido: "asc" },
+              ]}
+            >
               {fornecedores.map((f) => (
-                <li key={f.id}>
+                <li key={f.id} data-ordem-nome={f.nome} data-ordem-tipo={f.tipo} data-ordem-cidade={f.cidade ?? ""}>
                   {f.nome} <span className="text-marinho-300">{f.tipo}</span>
                 </li>
               ))}
               {fornecedores.length === 0 && <li className="text-marinho-300">Nenhum ainda — o primeiro entra pela despesa ou aqui.</li>}
-            </ul>
+            </ListaOrdenavel>
             <details className="rounded border border-dashed border-marinho-300 p-3">
               <summary className="cursor-pointer text-sm font-semibold text-laranja-700">+ Fornecedor</summary>
               <div className="mt-3">
@@ -279,13 +295,20 @@ export default async function PaginaCadastros() {
           <CardDescription>Entram sozinhos a partir dos voos; aqui dá para pôr nome e cidade.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <ul className="grid gap-1 text-sm sm:grid-cols-4">
+          <ListaOrdenavel
+            className="grid gap-1 text-sm sm:grid-cols-4"
+            opcoes={[
+              { chave: "icao", rotulo: "ICAO (A–Z)" },
+              { chave: "nome", rotulo: "Nome (A–Z)", sentido: "asc" },
+              { chave: "cidade", rotulo: "Cidade (A–Z)", sentido: "asc" },
+            ]}
+          >
             {aerodromos.map((a) => (
-              <li key={a.icao}>
+              <li key={a.icao} data-ordem-icao={a.icao} data-ordem-nome={a.nome ?? ""} data-ordem-cidade={a.cidade ?? ""}>
                 <span className="font-semibold tracking-wider">{a.icao}</span> <span className="text-marinho-300">{a.nome ?? ""}</span>
               </li>
             ))}
-          </ul>
+          </ListaOrdenavel>
           <details className="rounded border border-dashed border-marinho-300 p-3">
             <summary className="cursor-pointer text-sm font-semibold text-laranja-700">+ Aeródromo</summary>
             <div className="mt-3">

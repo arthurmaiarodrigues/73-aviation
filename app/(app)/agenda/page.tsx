@@ -26,6 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BotaoAcao } from "./botoes";
+import { ListaOrdenavel } from "@/components/lista-ordenavel";
 import { FormularioBloqueio, FormularioEditarReserva, FormularioIndisponivel, FormularioReserva } from "./formularios";
 
 export const metadata: Metadata = { title: "Agenda" };
@@ -194,9 +195,17 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
           </CardHeader>
           <CardContent className="space-y-4">
             {podeReservar ? <FormularioReserva hoje={h} aerodromos={aerodromos} socios={opcoesSocios} meuSocioId={socioLogado} /> : <p className="text-sm text-marinho-300">Só sócio reserva.</p>}
-            <ul className="divide-y divide-marinho-100 text-sm dark:divide-marinho-300">
+            <ListaOrdenavel
+              className="divide-y divide-marinho-100 text-sm dark:divide-marinho-300"
+              opcoes={[
+                { chave: "inicio", rotulo: "Como vem (por data)" },
+                { chave: "inicio", rotulo: "Data — mais distante primeiro", sentido: "desc" },
+                { chave: "socio", rotulo: "Sócio (A–Z)", sentido: "asc" },
+                { chave: "pedido", rotulo: "Pedidos aguardando primeiro", sentido: "asc" },
+              ]}
+            >
               {reservas.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center gap-2 py-2">
+                <li key={r.id} className="flex flex-wrap items-center gap-2 py-2" data-ordem-inicio={r.inicio} data-ordem-socio={r.socio} data-ordem-pedido={r.pendente ? 0 : 1}>
                   <span className="size-3 rounded-full" style={{ background: r.cor }} />
                   <span className="font-semibold">{r.socio}</span>
                   <span>
@@ -222,7 +231,7 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
                 </li>
               ))}
               {reservas.length === 0 && <li className="py-2 text-marinho-300">Nenhuma reserva no mês.</li>}
-            </ul>
+            </ListaOrdenavel>
           </CardContent>
         </Card>
       </div>
@@ -245,9 +254,16 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
               </div>
             </details>
           )}
-          <ul className="divide-y divide-marinho-100 text-sm dark:divide-marinho-300">
+          <ListaOrdenavel
+            className="divide-y divide-marinho-100 text-sm dark:divide-marinho-300"
+            opcoes={[
+              { chave: "inicio", rotulo: "Como vem (por data)" },
+              { chave: "inicio", rotulo: "Data — mais distante primeiro", sentido: "desc" },
+              { chave: "tipo", rotulo: "Tipo (A–Z)", sentido: "asc" },
+            ]}
+          >
             {bloqueios.map((b) => (
-              <li key={b.id} className="flex flex-wrap items-center gap-2 py-2">
+              <li key={b.id} className="flex flex-wrap items-center gap-2 py-2" data-ordem-inicio={b.inicio} data-ordem-tipo={ROTULO_BLOQUEIO[b.tipo]}>
                 <Badge variant="erro">{ROTULO_BLOQUEIO[b.tipo]}</Badge>
                 <span>
                   {fmtData(b.inicio)}
@@ -261,7 +277,7 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
               </li>
             ))}
             {bloqueios.length === 0 && <li className="py-2 text-marinho-300">Nenhum bloqueio no mês.</li>}
-          </ul>
+          </ListaOrdenavel>
         </CardContent>
       </Card>
 

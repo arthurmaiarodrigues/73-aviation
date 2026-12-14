@@ -13,11 +13,13 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BotoesAnotacao, FormularioAnotacao } from "./componentes";
 import { Filtros } from "@/components/filtros";
+import { ListaOrdenavel } from "@/components/lista-ordenavel";
 import { camposPeriodo, lerPeriodo, noPeriodo, rotuloPeriodo } from "@/lib/periodo";
 
 export const metadata: Metadata = { title: "Anotações" };
 
 const BADGE = { URGENTE: "erro", ATENCAO: "atencao", OBSERVACAO: "info" } as const;
+const GRAVIDADE_ORDEM = { URGENTE: 0, ATENCAO: 1, OBSERVACAO: 2 } as const;
 
 /**
  * Anotações de problemas na aeronave: o piloto e o admin registram o que
@@ -72,11 +74,19 @@ export default async function PaginaAnotacoes({ searchParams }: { searchParams: 
         </CardHeader>
         <CardContent>
           {abertas.length === 0 && <p className="text-sm text-marinho-300">Nenhuma anotação aberta.</p>}
-          <ul className="divide-y divide-marinho-100 dark:divide-marinho-300">
+          <ListaOrdenavel
+            className="divide-y divide-marinho-100 dark:divide-marinho-300"
+            opcoes={[
+              { chave: "data", rotulo: "Mais recentes primeiro" },
+              { chave: "data", rotulo: "Mais antigas primeiro", sentido: "asc" },
+              { chave: "gravidade", rotulo: "Gravidade (urgente primeiro)", sentido: "asc" },
+              { chave: "descricao", rotulo: "Descrição (A–Z)", sentido: "asc" },
+            ]}
+          >
             {abertas.map((a) => {
               const url = urls[lista.indexOf(a)];
               return (
-                <li key={a.id} className="space-y-2 py-3">
+                <li key={a.id} className="space-y-2 py-3" data-ordem-data={a.data} data-ordem-gravidade={GRAVIDADE_ORDEM[a.gravidade]} data-ordem-descricao={a.descricao}>
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <Badge variant={BADGE[a.gravidade]}>{ROTULO_GRAVIDADE[a.gravidade]}</Badge>
                     <span className="text-marinho-300">
@@ -96,7 +106,7 @@ export default async function PaginaAnotacoes({ searchParams }: { searchParams: 
                 </li>
               );
             })}
-          </ul>
+          </ListaOrdenavel>
         </CardContent>
       </Card>
 
@@ -110,9 +120,17 @@ export default async function PaginaAnotacoes({ searchParams }: { searchParams: 
           <CardContent className="space-y-3">
             <Filtros atalhos={atalhos} hrefLimpar="/anotacoes" campos={camposPeriodo(periodo)} />
             {resolvidas.length === 0 && <p className="text-sm text-marinho-300">Nenhuma anotação resolvida nesse período.</p>}
-            <ul className="divide-y divide-marinho-100 text-sm dark:divide-marinho-300">
+            <ListaOrdenavel
+              className="divide-y divide-marinho-100 text-sm dark:divide-marinho-300"
+              opcoes={[
+                { chave: "data", rotulo: "Anotadas mais recentes primeiro" },
+                { chave: "data", rotulo: "Anotadas mais antigas primeiro", sentido: "asc" },
+                { chave: "resolvida", rotulo: "Resolvidas por último primeiro", sentido: "desc" },
+                { chave: "descricao", rotulo: "Descrição (A–Z)", sentido: "asc" },
+              ]}
+            >
               {resolvidas.map((a) => (
-                <li key={a.id} className="flex flex-wrap items-center gap-2 py-2">
+                <li key={a.id} className="flex flex-wrap items-center gap-2 py-2" data-ordem-data={a.data} data-ordem-resolvida={a.resolvida_em ?? ""} data-ordem-descricao={a.descricao}>
                   <span className="text-marinho-300">{fmtData(a.data)}</span>
                   <span className="line-through decoration-marinho-300">{a.descricao}</span>
                   <Badge variant="ok">resolvida {fmtData(a.resolvida_em)}</Badge>
@@ -120,7 +138,7 @@ export default async function PaginaAnotacoes({ searchParams }: { searchParams: 
                   {anota && <BotoesAnotacao id={a.id} resolvida />}
                 </li>
               ))}
-            </ul>
+            </ListaOrdenavel>
           </CardContent>
         </Card>
       )}
