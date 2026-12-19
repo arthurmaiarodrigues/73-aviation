@@ -7,6 +7,7 @@ import { criarClienteServidor } from "@/lib/supabase/server";
 import { aeronaveAtiva } from "@/lib/dados/cadastros";
 import { data as fmtData } from "@/lib/formato";
 import { notificar } from "@/lib/push";
+import { periodoWhats } from "@/lib/whatsapp";
 
 export type Resultado = { ok: boolean; mensagem: string };
 
@@ -103,6 +104,7 @@ export async function reservar(_a: Resultado, form: FormData): Promise<Resultado
             corpo: `${apelido} quer o avião ${quando} — é o seu período. Se precisar, diga "preciso" na agenda; se não for usar, libere.`,
             url: "/agenda",
             tag: "pedido",
+            whatsapp: { modelo: "pedido_reserva", lacunas: [apelido, periodoWhats(inicio, fim, destino)] },
           },
         );
       }
@@ -112,6 +114,7 @@ export async function reservar(_a: Resultado, form: FormData): Promise<Resultado
         corpo: `${apelido} pediu o avião ${quando}. ${feita.feriado ? "Feriado: só confirma com o OK de todos." : "Alguém precisa? Sem objeção em 48 h, confirma."}`,
         url: "/agenda",
         tag: "pedido",
+        whatsapp: { modelo: "pedido_reserva", lacunas: [apelido, `${periodoWhats(inicio, fim, destino)}${feita.feriado ? " (feriado: só confirma com o OK de todos)" : ""}`] },
       });
     }
     revalidar();
@@ -123,13 +126,13 @@ export async function reservar(_a: Resultado, form: FormData): Promise<Resultado
     };
   }
 
-  await notificar({ perfis: ["piloto"] }, { titulo: "Voo agendado", corpo: `${apelido}: ${quando}.`, url: "/agenda", tag: "agenda" });
+  await notificar({ perfis: ["piloto"] }, { titulo: "Voo agendado", corpo: `${apelido}: ${quando}.`, url: "/agenda", tag: "agenda", whatsapp: { modelo: "reserva", lacunas: [apelido, periodoWhats(inicio, fim, destino), "confirmada"] } });
   revalidar();
   return { ok: true, mensagem: socioId && socioId !== usuario.socioId ? `Reserva feita em nome de ${apelido}.` : "Reserva feita." };
 }
 
 /** Avisa os sócios (menos um) — os logins ligados a eles. */
-async function notificarOutrosSocios(excetoSocioId: string | null, aviso: { titulo: string; corpo: string; url: string; tag: string }) {
+async function notificarOutrosSocios(excetoSocioId: string | null, aviso: Parameters<typeof notificar>[1]) {
   const supabase = await criarClienteServidor();
   // "socios" não tem coluna "ativo" (é ativo_desde/ativo_ate): o filtro antigo dava erro e ninguém era avisado.
   const { data, error } = await supabase.from("socios").select("id, usuario_id").is("ativo_ate", null).not("usuario_id", "is", null);
@@ -151,11 +154,13 @@ export async function responderPedido(id: string, concorda: boolean): Promise<Re
   if (r) {
     const so = r.socios as unknown as { apelido: string; usuario_id: string | null } | null;
     const quando = `${fmtData(r.inicio)}${r.fim !== r.inicio ? ` a ${fmtData(r.fim)}` : ""}${r.destino ? ` → ${r.destino}` : ""}`;
+    const periodo = periodoWhats(r.inicio, r.fim, r.destino);
+    const dono = so?.apelido ?? "Sócio";
     if (r.status === "CANCELADA") {
-      if (so?.usuario_id) await notificar({ usuarios: [so.usuario_id] }, { titulo: "Pedido negado", corpo: `${usuario.socioApelido} precisa do avião ${quando}. Seu pedido foi cancelado.`, url: "/agenda", tag: "agenda" });
+      if (so?.usuario_id) await notificar({ usuarios: [so.usuario_id] }, { titulo: "Pedido negado", corpo: `${usuario.socioApelido} precisa do avião ${quando}. Seu pedido foi cancelado.`, url: "/agenda", tag: "agenda", whatsapp: { modelo: "reserva", lacunas: [dono, periodo, `cancelada porque ${usuario.socioApelido ?? "outro sócio"} precisa do avião`] } });
     } else if (!r.pendente) {
-      if (so?.usuario_id) await notificar({ usuarios: [so.usuario_id] }, { titulo: "Pedido aprovado", corpo: `Todos concordaram: ${quando} é seu.`, url: "/agenda", tag: "agenda" });
-      await notificar({ perfis: ["piloto"] }, { titulo: "Voo agendado", corpo: `${so?.apelido ?? "Sócio"}: ${quando}.`, url: "/agenda", tag: "agenda" });
+      if (so?.usuario_id) await notificar({ usuarios: [so.usuario_id] }, { titulo: "Pedido aprovado", corpo: `Todos concordaram: ${quando} é seu.`, url: "/agenda", tag: "agenda", whatsapp: { modelo: "reserva", lacunas: [dono, periodo, "aprovada por todos os sócios"] } });
+      await notificar({ perfis: ["piloto"] }, { titulo: "Voo agendado", corpo: `${dono}: ${quando}.`, url: "/agenda", tag: "agenda", whatsapp: { modelo: "reserva", lacunas: [dono, periodo, "confirmada"] } });
     }
   }
   revalidar();
@@ -222,7 +227,13 @@ export async function editarReserva(_a: Resultado, form: FormData): Promise<Resu
   const apelido = await apelidoDoSocio(socioId, usuario.socioApelido);
   await notificar(
     { perfis: ["piloto"] },
-    { titulo: "Agendamento alterado", corpo: `${apelido}: agora ${fmtData(inicio)}${fim && fim !== inicio ? ` a ${fmtData(fim)}` : ""}${destino ? ` → ${destino.toUpperCase()}` : ""}.`, url: "/agenda", tag: "agenda" },
+    {
+      titulo: "Agendamento alterado",
+      corpo: `${apelido}: agora ${fmtData(inicio)}${fim && fim !== inicio ? ` a ${fmtData(fim)}` : ""}${destino ? ` → ${destino.toUpperCase()}` : ""}.`,
+      url: "/agenda",
+      tag: "agenda",
+      whatsapp: { modelo: "reserva", lacunas: [apelido, periodoWhats(inicio, fim, destino), "alterada (este é o novo período)"] },
+    },
   );
   revalidar();
   return { ok: true, mensagem: "Reserva alterada." };
@@ -238,7 +249,7 @@ export async function cancelarReserva(id: string): Promise<Resultado> {
   const { data: r } = await supabase.from("reservas").select("inicio, fim, destino, socios ( apelido )").eq("id", id).maybeSingle();
   if (r) {
     const apelido = (r.socios as unknown as { apelido: string } | null)?.apelido ?? "Sócio";
-    await notificar({ perfis: ["piloto"] }, { titulo: "Reserva cancelada", corpo: `${apelido}: ${fmtData(r.inicio)}${r.destino ? ` → ${r.destino}` : ""} foi cancelada.`, url: "/agenda", tag: "agenda" });
+    await notificar({ perfis: ["piloto"] }, { titulo: "Reserva cancelada", corpo: `${apelido}: ${fmtData(r.inicio)}${r.destino ? ` → ${r.destino}` : ""} foi cancelada.`, url: "/agenda", tag: "agenda", whatsapp: { modelo: "reserva", lacunas: [apelido, periodoWhats(r.inicio, r.fim, r.destino), "cancelada"] } });
   }
   // Quem estava esperando aquele período entra confirmado.
   const ids = (liberadas as string[] | null) ?? [];
@@ -250,10 +261,11 @@ export async function cancelarReserva(id: string): Promise<Resultado> {
       .maybeSingle();
     const so = lib?.socios as unknown as { apelido: string; usuario_id: string | null } | null;
     const quando = lib ? `${fmtData(lib.inicio)}${lib.fim !== lib.inicio ? ` a ${fmtData(lib.fim)}` : ""}${lib.destino ? ` → ${lib.destino}` : ""}` : "";
+    const periodo = lib ? periodoWhats(lib.inicio, lib.fim, lib.destino) : "";
     if (so?.usuario_id) {
-      await notificar({ usuarios: [so.usuario_id] }, { titulo: "Reserva confirmada", corpo: `O período ficou livre: ${quando} é seu.`, url: "/agenda", tag: "agenda" });
+      await notificar({ usuarios: [so.usuario_id] }, { titulo: "Reserva confirmada", corpo: `O período ficou livre: ${quando} é seu.`, url: "/agenda", tag: "agenda", whatsapp: lib ? { modelo: "reserva", lacunas: [so.apelido, periodo, "confirmada porque o período ficou livre"] } : undefined });
     }
-    await notificar({ perfis: ["piloto"] }, { titulo: "Voo agendado", corpo: `${so?.apelido ?? "Sócio"}: ${quando}.`, url: "/agenda", tag: "agenda" });
+    await notificar({ perfis: ["piloto"] }, { titulo: "Voo agendado", corpo: `${so?.apelido ?? "Sócio"}: ${quando}.`, url: "/agenda", tag: "agenda", whatsapp: lib ? { modelo: "reserva", lacunas: [so?.apelido ?? "Sócio", periodo, "confirmada"] } : undefined });
   }
   revalidar();
   return {
@@ -329,6 +341,7 @@ export async function marcarIndisponivel(_a: Resultado, form: FormData): Promise
       corpo: `${usuario.nome.split(" ")[0]} não está disponível de ${fmtData(inicio)} a ${fmtData(fim)} (${motivo.toLowerCase()}).`,
       url: "/agenda",
       tag: "agenda",
+      whatsapp: { modelo: "piloto_indisponivel", lacunas: [`${usuario.nome.split(" ")[0].toUpperCase()} (${motivo.toLowerCase()})`, fmtData(inicio), fmtData(fim ?? inicio)] },
     },
   );
   revalidar();

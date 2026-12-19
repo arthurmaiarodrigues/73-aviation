@@ -1,23 +1,19 @@
 import "server-only";
 
 import { criarClienteAdmin } from "@/lib/supabase/admin";
+import { data as fmtData } from "@/lib/formato";
 
 /**
  * Aviso pelo WhatsApp, pela API oficial (Cloud API da Meta).
  *
- * A Meta não deixa mandar texto livre para quem não escreveu primeiro:
- * só MODELO aprovado, com lacunas. Então existe um modelo único para
- * todos os avisos do app, com o título numa lacuna e o texto na outra.
- * É o que precisa estar cadastrado no painel da Meta (pt_BR, categoria
- * UTILIDADE), com o nome de WHATSAPP_MODELO (padrão "aviso_sociedade"):
+ * A Meta só deixa mandar MODELO aprovado para quem não escreveu primeiro.
+ * Um modelo genérico ("título" + "texto" em lacunas) ela classifica como
+ * marketing e recusa como utilidade, então cada tipo de aviso tem o seu
+ * modelo, com o texto fixo escrito no painel da Meta e só os dados nas
+ * lacunas. Todos em pt_BR, categoria UTILIDADE, validade de 12 horas e
+ * botão de link FIXO (sem lacuna) — por isso a chamada só manda o corpo.
  *
- *   Aviso do PP-ZNM — {{1}}.
- *
- *   {{2}}
- *
- *   Este aviso é automático, do app da sociedade.
- *
- *   [ botão URL "Abrir no app" → https://ppznm.vercel.app/{{1}} ]
+ * Os textos (para conferir/recriar no painel da Meta) estão em MODELOS.
  *
  * Sem WHATSAPP_TOKEN e WHATSAPP_PHONE_ID nada é enviado e nada falha —
  * o aviso é acessório, como o push: a ação que o disparou não pode cair
@@ -25,20 +21,86 @@ import { criarClienteAdmin } from "@/lib/supabase/admin";
  */
 
 const VERSAO = process.env.WHATSAPP_API_VERSAO?.trim() || "v23.0";
-const MODELO = process.env.WHATSAPP_MODELO?.trim() || "aviso_sociedade";
 const IDIOMA = process.env.WHATSAPP_IDIOMA?.trim() || "pt_BR";
-/** Modelo sem o botão "Abrir no app": WHATSAPP_BOTAO=0. */
-const COM_BOTAO = process.env.WHATSAPP_BOTAO?.trim() !== "0";
+
+/** Nome do modelo na Meta, quantas lacunas e (só documentação) o texto e o botão. */
+export const MODELOS = {
+  reserva: {
+    nome: "ppznm_reserva",
+    lacunas: 3,
+    texto: "Agenda da aeronave PP-ZNM: a reserva de {{1}} para {{2}} foi {{3}}. / Os detalhes estão na agenda do app da sociedade.",
+    botao: "Abrir a agenda → /agenda",
+  },
+  pedido_reserva: {
+    nome: "ppznm_pedido_reserva",
+    lacunas: 2,
+    texto: "Pedido de reserva da aeronave PP-ZNM: {{1}} quer o avião para {{2}}. / Abra a agenda do app da sociedade e responda se concorda ou se precisa do avião nesse período.",
+    botao: "Abrir a agenda → /agenda",
+  },
+  reserva_sem_voo: {
+    nome: "ppznm_reserva_sem_voo",
+    lacunas: 2,
+    texto: "A reserva da aeronave PP-ZNM de {{1}} para {{2}} terminou sem voo lançado no diário de bordo. / Se houve voo, lance no app da sociedade. Se não houve, marque a reserva como não realizada.",
+    botao: "Abrir o app → /inicio",
+  },
+  reembolso: {
+    nome: "ppznm_reembolso",
+    lacunas: 2,
+    texto: "Reembolso ao piloto da aeronave PP-ZNM: {{1}}, no valor de {{2}}. / Veja a sua parte e marque o pagamento na tela de reembolsos do app da sociedade.",
+    botao: "Abrir os reembolsos → /reembolsos",
+  },
+  reembolso_pago: {
+    nome: "ppznm_reembolso_pago",
+    lacunas: 2,
+    texto: "Pagamento de reembolso da aeronave PP-ZNM: {{1}} marcou como paga a parte dele. Comprovante: {{2}}. / Confira na tela de reembolsos do app da sociedade.",
+    botao: "Abrir os reembolsos → /reembolsos",
+  },
+  anotacao_urgente: {
+    nome: "ppznm_anotacao_urgente",
+    lacunas: 2,
+    texto: "Problema URGENTE anotado na aeronave PP-ZNM por {{1}}: {{2}} / Confira as anotações no app da sociedade antes do próximo voo.",
+    botao: "Abrir as anotações → /anotacoes",
+  },
+  piloto_indisponivel: {
+    nome: "ppznm_piloto_indisponivel",
+    lacunas: 3,
+    texto: "Agenda da aeronave PP-ZNM: o piloto {{1}} não estará disponível de {{2}} a {{3}}. / Confira a agenda no app da sociedade antes de marcar voos nesse período.",
+    botao: "Abrir a agenda → /agenda",
+  },
+  voo_recusado: {
+    nome: "ppznm_voo_recusado",
+    lacunas: 3,
+    texto: "O app recusou o lançamento do voo da aeronave PP-ZNM de {{1}}, feito por {{2}}. Motivo: {{3}} / Confira com o piloto e lance o voo de novo no app da sociedade.",
+    botao: "Abrir os voos → /voos",
+  },
+  teste: {
+    nome: "ppznm_teste",
+    lacunas: 1,
+    texto: "Teste dos avisos da aeronave PP-ZNM para {{1}}: se esta mensagem chegou, o WhatsApp do app da sociedade está funcionando.",
+    botao: "Abrir o app → /inicio",
+  },
+} as const;
+
+export type ModeloWhatsapp = keyof typeof MODELOS;
+
+/** O que vai pelo WhatsApp: qual modelo e o conteúdo de cada lacuna, na ordem. */
+export type AvisoWhatsapp = { modelo: ModeloWhatsapp; lacunas: string[] };
+
+/** Período de reserva como entra na lacuna: "20/12/2026 a 21/12/2026 com destino SBSV". */
+export function periodoWhats(inicio: string, fim: string | null | undefined, destino?: string | null): string {
+  const ate = fim && fim !== inicio ? ` a ${fmtData(fim)}` : "";
+  return `${fmtData(inicio)}${ate}${destino ? ` com destino ${destino.toUpperCase()}` : ""}`;
+}
 
 export function whatsappConfigurado(): boolean {
   return Boolean(process.env.WHATSAPP_TOKEN?.trim() && process.env.WHATSAPP_PHONE_ID?.trim());
 }
 
 /**
- * Lacuna de modelo não aceita quebra de linha nem tabulação, e tem
+ * Lacuna de modelo não aceita vazio, quebra de linha nem tabulação, e tem
  * limite de tamanho. Deixa tudo numa linha e corta o excesso.
  */
-function lacuna(texto: string, limite = 600): string {
+function lacuna(texto: string, limite = 400): string {
   const limpo = texto.replace(/\s+/g, " ").trim();
   if (!limpo) return "—";
   return limpo.length > limite ? `${limpo.slice(0, limite - 1)}…` : limpo;
@@ -62,27 +124,33 @@ async function destinos(usuarios: string[]): Promise<Destino[]> {
  * Cada envio é uma chamada à Meta (modelo é sempre um a um), então vão
  * todos em paralelo; falha de um não derruba os outros.
  */
-export async function enviarWhatsapp(usuarios: string[], aviso: { titulo: string; corpo: string; url?: string; tag?: string }): Promise<number> {
+export async function enviarWhatsapp(usuarios: string[], aviso: { titulo: string; whatsapp: AvisoWhatsapp; tag?: string }): Promise<number> {
   try {
     if (!whatsappConfigurado() || usuarios.length === 0) return 0;
+    const modelo = MODELOS[aviso.whatsapp.modelo];
+    const valores = aviso.whatsapp.lacunas.map((t) => lacuna(t));
+    if (valores.length !== modelo.lacunas) {
+      console.error(`whatsapp: ${modelo.nome} pede ${modelo.lacunas} lacunas, vieram ${valores.length}`);
+      return 0;
+    }
     const lista = await destinos(usuarios);
     if (lista.length === 0) return 0;
 
     const token = process.env.WHATSAPP_TOKEN!.trim();
     const telefoneId = process.env.WHATSAPP_PHONE_ID!.trim();
-    const titulo = lacuna(aviso.titulo, 120);
-    const corpo = lacuna(aviso.corpo);
-    const caminho = (aviso.url ?? "/inicio").replace(/^\/+/, "").split(/[\s?#]/)[0] || "inicio";
-
-    const componentes: unknown[] = [
-      { type: "body", parameters: [{ type: "text", text: titulo }, { type: "text", text: corpo }] },
-    ];
-    if (COM_BOTAO) componentes.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: caminho }] });
+    const componentes = [{ type: "body", parameters: valores.map((text) => ({ type: "text", text })) }];
 
     const admin = criarClienteAdmin();
     const envios = await Promise.all(
       lista.map(async (d) => {
-        const registro = { usuario_id: d.usuario_id, telefone: d.telefone, modelo: MODELO, titulo, corpo: corpo.slice(0, 300), tag: aviso.tag ?? null };
+        const registro = {
+          usuario_id: d.usuario_id,
+          telefone: d.telefone,
+          modelo: modelo.nome,
+          titulo: lacuna(aviso.titulo, 120),
+          corpo: valores.join(" | ").slice(0, 300),
+          tag: aviso.tag ?? null,
+        };
         try {
           const r = await fetch(`https://graph.facebook.com/${VERSAO}/${telefoneId}/messages`, {
             method: "POST",
@@ -91,7 +159,7 @@ export async function enviarWhatsapp(usuarios: string[], aviso: { titulo: string
               messaging_product: "whatsapp",
               to: d.telefone,
               type: "template",
-              template: { name: MODELO, language: { code: IDIOMA }, components: componentes },
+              template: { name: modelo.nome, language: { code: IDIOMA }, components: componentes },
             }),
             signal: AbortSignal.timeout(8000),
           });

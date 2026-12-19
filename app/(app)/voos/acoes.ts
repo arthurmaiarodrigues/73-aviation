@@ -90,7 +90,16 @@ export async function salvarVoo(anterior: Resultado, form: FormData): Promise<Re
     if (usuario?.perfil === "piloto") {
       await notificar(
         { perfis: ["admin"] },
-        { titulo: "Voo não salvo", corpo: `${usuario.nome.split(" ")[0]} tentou lançar o voo de ${String(form.get("data") ?? "").split("-").reverse().join("/")}: ${r.mensagem}`, url: "/voos", tag: "voo-recusado" },
+        {
+          titulo: "Voo não salvo",
+          corpo: `${usuario.nome.split(" ")[0]} tentou lançar o voo de ${String(form.get("data") ?? "").split("-").reverse().join("/")}: ${r.mensagem}`,
+          url: "/voos",
+          tag: "voo-recusado",
+          whatsapp: {
+            modelo: "voo_recusado",
+            lacunas: [String(form.get("data") ?? "").split("-").reverse().join("/") || "data não informada", usuario.nome.split(" ")[0].toUpperCase(), r.mensagem],
+          },
+        },
       );
     }
   }

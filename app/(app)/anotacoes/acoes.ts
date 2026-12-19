@@ -53,7 +53,13 @@ export async function salvarAnotacao(_a: Resultado, form: FormData): Promise<Res
   if (error) return { ok: false, mensagem: `Falha ao gravar: ${error.message}` };
 
   if (gravidade === "URGENTE") {
-    await notificar({ perfis: ["admin", "socio"] }, { titulo: "Problema urgente na aeronave", corpo: `${quem.nome.split(" ")[0]}: ${descricao.toUpperCase().slice(0, 120)}`, url: "/anotacoes", tag: "anotacao" });
+    await notificar({ perfis: ["admin", "socio"] }, {
+        titulo: "Problema urgente na aeronave",
+        corpo: `${quem.nome.split(" ")[0]}: ${descricao.toUpperCase().slice(0, 120)}`,
+        url: "/anotacoes",
+        tag: "anotacao",
+        whatsapp: { modelo: "anotacao_urgente", lacunas: [quem.nome.split(" ")[0].toUpperCase(), descricao.toUpperCase().slice(0, 300)] },
+      });
   }
   revalidar();
   return { ok: true, mensagem: gravidade === "URGENTE" ? "Anotado e os sócios foram avisados." : "Anotado para a próxima revisão." };

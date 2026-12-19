@@ -3,6 +3,7 @@ import "server-only";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { data as fmtData, hoje } from "@/lib/formato";
 import { notificar } from "@/lib/push";
+import { periodoWhats } from "@/lib/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
@@ -137,9 +138,10 @@ export async function garantirEscolhaAberta(aeronaveId: string, cliente?: Client
     const { data: marquei } = await supabase.rpc("registrar_aviso_sem_voo", { p_reserva: r.id });
     if (marquei !== true) continue;
     const quando = `${fmtData(r.inicio)}${r.fim !== r.inicio ? ` a ${fmtData(r.fim)}` : ""}${r.destino ? ` → ${r.destino}` : ""}`;
-    await notificar({ perfis: ["piloto"] }, { titulo: "Voo não lançado", corpo: `A reserva de ${r.apelido} (${quando}) terminou sem voo registrado. Lance o voo ou marque como não realizada.`, url: "/inicio", tag: "sem-voo" });
+    const semVoo = { modelo: "reserva_sem_voo" as const, lacunas: [r.apelido, periodoWhats(r.inicio, r.fim, r.destino)] };
+    await notificar({ perfis: ["piloto"] }, { titulo: "Voo não lançado", corpo: `A reserva de ${r.apelido} (${quando}) terminou sem voo registrado. Lance o voo ou marque como não realizada.`, url: "/inicio", tag: "sem-voo", whatsapp: semVoo });
     const { data: so } = await supabase.from("socios").select("usuario_id").eq("id", r.socio_id).maybeSingle();
-    if (so?.usuario_id) await notificar({ usuarios: [so.usuario_id] }, { titulo: "Sua reserva sem voo", corpo: `${quando}: nenhum voo foi lançado. Se voou, peça ao piloto para registrar; se não, marque como não realizada.`, url: "/inicio", tag: "sem-voo" });
+    if (so?.usuario_id) await notificar({ usuarios: [so.usuario_id] }, { titulo: "Sua reserva sem voo", corpo: `${quando}: nenhum voo foi lançado. Se voou, peça ao piloto para registrar; se não, marque como não realizada.`, url: "/inicio", tag: "sem-voo", whatsapp: semVoo });
   }
 
   // Pedidos de dia comum com 48 h sem objeção: aprovados; piloto e dono ficam sabendo.
@@ -149,8 +151,10 @@ export async function garantirEscolhaAberta(aeronaveId: string, cliente?: Client
     if (!r) continue;
     const so = r.socios as unknown as { apelido: string; usuario_id: string | null } | null;
     const quando = `${fmtData(r.inicio)}${r.fim !== r.inicio ? ` a ${fmtData(r.fim)}` : ""}${r.destino ? ` → ${r.destino}` : ""}`;
-    await notificar({ perfis: ["piloto"] }, { titulo: "Voo agendado", corpo: `${so?.apelido ?? "Sócio"}: ${quando}.`, url: "/agenda", tag: "agenda" });
-    if (so?.usuario_id) await notificar({ usuarios: [so.usuario_id] }, { titulo: "Pedido aprovado", corpo: `Seu pedido de ${quando} foi aprovado (ninguém precisou do avião).`, url: "/agenda", tag: "agenda" });
+    const periodo = periodoWhats(r.inicio, r.fim, r.destino);
+    const dono = so?.apelido ?? "Sócio";
+    await notificar({ perfis: ["piloto"] }, { titulo: "Voo agendado", corpo: `${dono}: ${quando}.`, url: "/agenda", tag: "agenda", whatsapp: { modelo: "reserva", lacunas: [dono, periodo, "confirmada"] } });
+    if (so?.usuario_id) await notificar({ usuarios: [so.usuario_id] }, { titulo: "Pedido aprovado", corpo: `Seu pedido de ${quando} foi aprovado (ninguém precisou do avião).`, url: "/agenda", tag: "agenda", whatsapp: { modelo: "reserva", lacunas: [dono, periodo, "aprovada (ninguém precisou do avião em 48 horas)"] } });
   }
 }
 

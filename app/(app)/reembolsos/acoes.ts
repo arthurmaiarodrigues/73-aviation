@@ -109,6 +109,10 @@ export async function salvarReembolso(_a: Resultado, form: FormData): Promise<Re
     corpo: `${usuario.nome.split(" ")[0]} pagou ${caixaAlta(descricao)} em ${caixaAlta(cidade)} — ${valorTexto}${divisao}.`,
     url: "/reembolsos",
     tag: "reembolso",
+    whatsapp: {
+      modelo: "reembolso" as const,
+      lacunas: [`${usuario.nome.split(" ")[0].toUpperCase()} pagou ${caixaAlta(descricao)} em ${caixaAlta(cidade)}${divisao}`, valorTexto],
+    },
   };
   if (alvo.length > 0) await notificar({ usuarios: alvo }, aviso);
   await notificar({ perfis: ["admin"] }, aviso);
@@ -171,6 +175,13 @@ export async function confirmarReembolso(id: string, criterio: "IGUAL" | "POR_HO
         corpo: `${d.descricao.replace(/^REEMBOLSO PILOTO: /, "")} — R$ ${Number(d.valor).toFixed(2).replace(".", ",")}${criterio === "DIRETO" ? "" : criterio === "POR_HORAS" ? ", dividido pelas horas voadas" : ", dividido em partes iguais"}.`,
         url: "/reembolsos",
         tag: "reembolso",
+        whatsapp: {
+          modelo: "reembolso",
+          lacunas: [
+            `divisão ajustada pelo administrador: ${d.descricao.replace(/^REEMBOLSO PILOTO: /, "")}${criterio === "DIRETO" ? ", só para você" : criterio === "POR_HORAS" ? ", dividido pelas horas voadas" : ", dividido em partes iguais"}`,
+            `R$ ${Number(d.valor).toFixed(2).replace(".", ",")}`,
+          ],
+        },
       },
     );
   }
@@ -189,6 +200,7 @@ export async function confirmarVarios(ids: string[], criterio: "IGUAL" | "POR_HO
   const supabase = await criarClienteServidor();
   const avisar = new Set<string>();
   let feitos = 0;
+  let total = 0;
   const falhas: string[] = [];
   for (const id of lista) {
     const { error } = await supabase.rpc("confirmar_reembolso", { p_despesa: id, p_criterio: criterio, p_socio: criterio === "DIRETO" ? socio : null });
@@ -197,7 +209,8 @@ export async function confirmarVarios(ids: string[], criterio: "IGUAL" | "POR_HO
       continue;
     }
     feitos++;
-    const { data: d } = await supabase.from("despesas").select("criterio, socio_direto_id").eq("id", id).maybeSingle();
+    const { data: d } = await supabase.from("despesas").select("criterio, socio_direto_id, valor").eq("id", id).maybeSingle();
+    total += Number(d?.valor ?? 0);
     if (d?.criterio === "DIRETO" && d.socio_direto_id) {
       const { data: s } = await supabase.from("socios").select("usuario_id").eq("id", d.socio_direto_id).maybeSingle();
       if (s?.usuario_id) avisar.add(s.usuario_id as string);
@@ -209,7 +222,19 @@ export async function confirmarVarios(ids: string[], criterio: "IGUAL" | "POR_HO
   if (avisar.size > 0) {
     await notificar(
       { usuarios: [...avisar] },
-      { titulo: "Reembolso ao piloto", corpo: `${feitos === 1 ? "1 reembolso teve a divisão ajustada" : `${feitos} reembolsos tiveram a divisão ajustada`} pelo administrador — veja a sua parte.`, url: "/reembolsos", tag: "reembolso" },
+      {
+        titulo: "Reembolso ao piloto",
+        corpo: `${feitos === 1 ? "1 reembolso teve a divisão ajustada" : `${feitos} reembolsos tiveram a divisão ajustada`} pelo administrador — veja a sua parte.`,
+        url: "/reembolsos",
+        tag: "reembolso",
+        whatsapp: {
+          modelo: "reembolso",
+          lacunas: [
+            `${feitos === 1 ? "1 reembolso teve a divisão ajustada" : `${feitos} reembolsos tiveram a divisão ajustada`} pelo administrador`,
+            `R$ ${total.toFixed(2).replace(".", ",")}${feitos === 1 ? "" : " no total"}`,
+          ],
+        },
+      },
     );
   }
   revalidar();
@@ -251,7 +276,13 @@ export async function marcarPagoDoSocio(socioId: string, desfazer = false, compr
     const usuariosPiloto = (logins ?? []).map((l) => l.usuario_id as string);
     await notificar(
       usuariosPiloto.length ? { usuarios: usuariosPiloto } : { perfis: ["piloto"] },
-      { titulo: "Reembolso pago", corpo: `${so?.apelido ?? "Um sócio"} marcou o pagamento da parte dele${comprovante ? " e anexou o comprovante" : ""}.`, url: "/reembolsos", tag: "reembolso" },
+      {
+        titulo: "Reembolso pago",
+        corpo: `${so?.apelido ?? "Um sócio"} marcou o pagamento da parte dele${comprovante ? " e anexou o comprovante" : ""}.`,
+        url: "/reembolsos",
+        tag: "reembolso",
+        whatsapp: { modelo: "reembolso_pago", lacunas: [so?.apelido ?? "Um sócio", comprovante ? "anexado no app" : "não anexado"] },
+      },
     );
   }
   revalidar();

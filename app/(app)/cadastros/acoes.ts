@@ -297,13 +297,15 @@ export async function mandarAvisoDeTeste(): Promise<Resultado> {
     url: "/inicio",
     tag: "teste",
   };
-  const push = await notificar({ usuarios: [adm.id] }, { ...aviso, whatsapp: false });
+  // Push sem WhatsApp aqui: o WhatsApp vai logo abaixo, para mostrar o erro da Meta.
+  const push = await notificar({ usuarios: [adm.id] }, aviso);
   const partes = [`${push} aparelho(s) por push`];
 
   if (!whatsappConfigurado()) {
     partes.push("WhatsApp ainda desligado (falta o token da Meta na Vercel)");
   } else {
-    const zap = await enviarWhatsapp([adm.id], aviso);
+    const { usuario } = await usuarioDaSessao();
+    const zap = await enviarWhatsapp([adm.id], { titulo: aviso.titulo, tag: aviso.tag, whatsapp: { modelo: "teste", lacunas: [usuario?.nome.split(" ")[0].toUpperCase() ?? "ADMINISTRADOR"] } });
     if (zap > 0) {
       partes.push("1 mensagem de WhatsApp");
     } else {
