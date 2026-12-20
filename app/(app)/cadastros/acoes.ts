@@ -287,6 +287,28 @@ export async function linkDeAcesso(id: string): Promise<ResultadoAcesso> {
  * Serve para conferir o WhatsApp (modelo aprovado, token, telefone)
  * sem ter de esperar um pedido de reserva de verdade.
  */
+/** Manda só o WhatsApp de teste para outro login (admin), para conferir o número da pessoa. */
+export async function mandarWhatsappDeTeste(usuarioId: string): Promise<Resultado> {
+  const adm = await exigirAdminAcao();
+  if (!adm.ok) return adm;
+  if (!whatsappConfigurado()) return { ok: false, mensagem: "WhatsApp ainda desligado (falta o token da Meta na Vercel)." };
+  const supabase = await criarClienteServidor();
+  const { data: u } = await supabase.from("usuarios").select("nome").eq("id", usuarioId).maybeSingle();
+  if (!u) return { ok: false, mensagem: "Usuário não encontrado." };
+  const nome = (u.nome as string).split(" ")[0].toUpperCase();
+  const zap = await enviarWhatsapp([usuarioId], { titulo: "Teste de aviso", tag: "teste", whatsapp: { modelo: "teste", lacunas: [nome] } });
+  if (zap > 0) return { ok: true, mensagem: `WhatsApp de teste enviado para ${nome}.` };
+  const { data: ultimo } = await supabase
+    .from("whatsapp_envios")
+    .select("erro, created_at")
+    .eq("usuario_id", usuarioId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const recente = ultimo && Date.now() - new Date(ultimo.created_at as string).getTime() < 60_000;
+  return { ok: false, mensagem: recente && ultimo?.erro ? `Não saiu: ${ultimo.erro}` : "Não saiu: sem telefone cadastrado para esse login (ou o aviso está desligado)." };
+}
+
 export async function mandarAvisoDeTeste(): Promise<Resultado> {
   const adm = await exigirAdminAcao();
   if (!adm.ok) return adm;

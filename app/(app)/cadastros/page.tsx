@@ -6,7 +6,7 @@ import { criarClienteServidor } from "@/lib/supabase/server";
 import { ListaOrdenavel } from "@/components/lista-ordenavel";
 import { aeronaveAtiva, listarAerodromos, listarFornecedores, listarSocios } from "@/lib/dados/cadastros";
 import { NovoAcesso, BotaoLinkAcesso } from "./novo-acesso";
-import { AvisoDeTeste } from "./aviso-teste";
+import { AvisoDeTeste, BotaoTesteWhatsapp } from "./aviso-teste";
 import { ROTULO_PERFIL, type Perfil } from "@/lib/tipos";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -178,6 +178,7 @@ export default async function PaginaCadastros() {
                 <div className="space-y-1 pb-1">
                   <p className="text-xs text-marinho-300">{socios.find((s) => s.usuario_id === u.id)?.apelido ?? "não é sócio"}</p>
                   <BotaoLinkAcesso id={u.id} />
+                  <BotaoTesteWhatsapp id={u.id} />
                 </div>
               </FormularioAcao>
             ))}
