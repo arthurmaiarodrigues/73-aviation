@@ -108,6 +108,21 @@ function lacuna(texto: string, limite = 400): string {
 
 type Destino = { usuario_id: string; nome: string | null; telefone: string };
 
+/**
+ * Número como o WhatsApp conhece. No Brasil, o celular de DDD 31 para cima
+ * (fora de SP, RJ e ES) fica registrado no WhatsApp SEM o nono dígito: a Meta
+ * aceita o envio para "55 73 9XXXX-XXXX", mas a mensagem não chega; para
+ * "55 73 XXXX-XXXX" chega (testado em 20/12/2026 com o número do Arthur).
+ * DDD 11 a 28 mantém o 9. Número de fora do Brasil segue como está.
+ */
+export function numeroDoWhatsapp(telefone: string): string {
+  const d = telefone.replace(/\D/g, "");
+  if (d.length === 13 && d.startsWith("55") && d[4] === "9" && Number(d.slice(2, 4)) >= 31) {
+    return d.slice(0, 4) + d.slice(5);
+  }
+  return d;
+}
+
 /** Quem tem telefone cadastrado, login ativo e o aviso ligado. */
 async function destinos(usuarios: string[]): Promise<Destino[]> {
   const admin = criarClienteAdmin();
@@ -145,7 +160,7 @@ export async function enviarWhatsapp(usuarios: string[], aviso: { titulo: string
       lista.map(async (d) => {
         const registro = {
           usuario_id: d.usuario_id,
-          telefone: d.telefone,
+          telefone: numeroDoWhatsapp(d.telefone),
           modelo: modelo.nome,
           titulo: lacuna(aviso.titulo, 120),
           corpo: valores.join(" | ").slice(0, 300),
@@ -157,7 +172,7 @@ export async function enviarWhatsapp(usuarios: string[], aviso: { titulo: string
             headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
             body: JSON.stringify({
               messaging_product: "whatsapp",
-              to: d.telefone,
+              to: registro.telefone,
               type: "template",
               template: { name: modelo.nome, language: { code: IDIOMA }, components: componentes },
             }),
