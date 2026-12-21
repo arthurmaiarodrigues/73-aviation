@@ -2,8 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
 import { usuarioDaSessao } from "@/lib/perfil";
+import { notificar } from "@/lib/push";
+import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { aeronaveAtiva } from "@/lib/dados/cadastros";
 import { hoje, lerNumero, reais } from "@/lib/formato";
@@ -241,10 +244,66 @@ export async function salvarDespesa(_anterior: Resultado, form: FormData): Promi
   const pagamento = texto(form, "pagamento_path");
   if (pagamento) await supabase.rpc("anexar_pagamento_despesa", { p_despesa: criada.id, p_caminho: pagamento });
 
+  // Avisa cada sócio que tem parte nela (menos quem lançou), depois da resposta.
+  const autor = (usuario.socioApelido ?? usuario.nome.split(" ")[0]).toUpperCase();
+  after(() => avisarDespesa(criada.id, user.id, autor));
+
   revalidatePath("/despesas");
   revalidatePath("/extratos");
   revalidatePath("/inicio");
   redirect(`/despesas/${criada.id}?salvo=1`);
+}
+
+/**
+ * Push e WhatsApp (modelo ppznm_despesa) para cada sócio com parte no rateio
+ * da despesa nova, com o valor da parte dele. Quem lançou não recebe.
+ * Roda no after(): sem cookies, pela chave secreta. Acessório: nunca lança.
+ */
+async function avisarDespesa(despesaId: string, autorId: string, autor: string): Promise<void> {
+  try {
+    const admin = criarClienteAdmin();
+    const { data: d } = await admin
+      .from("despesas")
+      .select("descricao, valor, criterio, rateio_pelo_voo, itens, socios!despesas_socio_direto_id_fkey(apelido)")
+      .eq("id", despesaId)
+      .maybeSingle();
+    if (!d) return;
+    const { data: partes } = await admin.from("rateios").select("valor, socios(usuario_id)").eq("despesa_id", despesaId);
+    const itens = Array.isArray(d.itens) ? (d.itens as { criterio?: string; voo_id?: string }[]) : [];
+    const direto = (d.socios as unknown as { apelido: string } | null)?.apelido;
+    const divisao = itens.some((i) => i.criterio || i.voo_id)
+      ? "dividida item a item"
+      : d.rateio_pelo_voo
+        ? "dividida entre quem estava no voo"
+        : d.criterio === "POR_HORAS"
+          ? "dividida pelas horas voadas"
+          : d.criterio === "DIRETO"
+            ? `cobrada só de ${direto ?? "um sócio"}`
+            : d.criterio === "MANUAL"
+              ? "dividida por percentuais"
+              : "dividida pela cota de cada sócio";
+    const descricao = String(d.descricao);
+    const total = reais(Number(d.valor));
+    await Promise.all(
+      (partes ?? []).map((p) => {
+        const usuarioId = (p.socios as unknown as { usuario_id: string | null } | null)?.usuario_id;
+        if (!usuarioId || usuarioId === autorId || Number(p.valor) <= 0) return null;
+        const parte = reais(Number(p.valor));
+        return notificar(
+          { usuarios: [usuarioId] },
+          {
+            titulo: "Nova despesa",
+            corpo: `${autor} lançou ${descricao} — ${total}, ${divisao}. Sua parte: ${parte}.`,
+            url: `/despesas/${despesaId}`,
+            tag: "despesa",
+            whatsapp: { modelo: "despesa", lacunas: [autor, `${descricao}, ${divisao}`, total, parte] },
+          },
+        );
+      }),
+    );
+  } catch (e) {
+    console.error("aviso de despesa:", e);
+  }
 }
 
 export async function editarDespesa(_anterior: Resultado, form: FormData): Promise<Resultado> {

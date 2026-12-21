@@ -73,6 +73,12 @@ export const MODELOS = {
     texto: "O app recusou o lançamento do voo da aeronave PP-ZNM de {{1}}, feito por {{2}}. Motivo: {{3}} / Confira com o piloto e lance o voo de novo no app da sociedade.",
     botao: "Abrir os voos → /voos",
   },
+  despesa: {
+    nome: "ppznm_despesa",
+    lacunas: 4,
+    texto: "Nova despesa da aeronave PP-ZNM lançada por {{1}}: {{2}}, no valor total de {{3}}. A sua parte é de {{4}}. / Confira a despesa e o comprovante no app da sociedade.",
+    botao: "Abrir as despesas → /despesas",
+  },
   teste: {
     nome: "ppznm_teste",
     lacunas: 1,
