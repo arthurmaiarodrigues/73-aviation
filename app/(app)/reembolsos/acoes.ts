@@ -5,8 +5,9 @@ import { revalidatePath } from "next/cache";
 import { usuarioDaSessao } from "@/lib/perfil";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { aeronaveAtiva } from "@/lib/dados/cadastros";
-import { caixaAlta, hoje, lerNumero } from "@/lib/formato";
+import { caixaAlta, hoje, lerNumero, reais } from "@/lib/formato";
 import { notificar } from "@/lib/push";
+import { partesDoRateio } from "@/lib/dados/partes-do-rateio";
 
 export type Resultado = { ok: boolean; mensagem: string; duplicado?: boolean };
 
@@ -77,7 +78,7 @@ export async function salvarReembolso(_a: Resultado, form: FormData): Promise<Re
     }
   }
 
-  const { error } = await supabase.from("despesas").insert({
+  const { data: criada, error } = await supabase.from("despesas").insert({
     aeronave_id: aeronave.id,
     data: dataGasto,
     descricao: `REEMBOLSO PILOTO: ${caixaAlta(descricao)}`,
@@ -95,29 +96,31 @@ export async function salvarReembolso(_a: Resultado, form: FormData): Promise<Re
     ...(vooId ? { rateio_pelo_voo: true, voo_id: vooId } : {}),
     observacao: texto(form, "observacao") ? caixaAlta(texto(form, "observacao")!) : null,
     autor_id: user.id,
-  });
+  }).select("id").single();
   if (error) return { ok: false, mensagem: /está fechado/.test(error.message) ? error.message : `Falha ao gravar: ${error.message}` };
 
-  // Já vale: avisa quem vai pagar (o sócio, ou todos) e o administrador.
-  const valorTexto = `R$ ${valor.toFixed(2).replace(".", ",")}`;
+  // Já vale: avisa só quem tem parte no rateio, cada um com a parte dele.
+  // Reembolso de um sócio vai só para ele (antes ia também para o administrador).
   const divisao = vooId ? ", dividido entre os sócios do voo" : deTodos ? (porHoras ? ", dividido pelas horas voadas" : ", dividido em partes iguais") : "";
-  const alvo = deTodos
-    ? await supabase.from("socios").select("usuario_id").is("ativo_ate", null).not("usuario_id", "is", null).then((r) => (r.data ?? []).map((s) => s.usuario_id as string))
-    : await supabase.from("socios").select("usuario_id").eq("id", socioId!).maybeSingle().then((r) => (r.data?.usuario_id ? [r.data.usuario_id as string] : []));
-  const aviso = {
-    titulo: "Reembolso ao piloto",
-    corpo: `${usuario.nome.split(" ")[0]} pagou ${caixaAlta(descricao)} em ${caixaAlta(cidade)} — ${valorTexto}${divisao}.`,
-    url: "/reembolsos",
-    tag: "reembolso",
-    whatsapp: {
-      modelo: "reembolso" as const,
-      lacunas: [`${usuario.nome.split(" ")[0].toUpperCase()} pagou ${caixaAlta(descricao)} em ${caixaAlta(cidade)}${divisao}`, valorTexto],
-    },
-  };
-  if (alvo.length > 0) await notificar({ usuarios: alvo }, aviso);
-  await notificar({ perfis: ["admin"] }, aviso);
+  const quem = usuario.nome.split(" ")[0].toUpperCase();
+  const partes = await partesDoRateio([criada.id as string]);
+  await Promise.all(
+    [...partes].map(([usuarioId, parte]) => {
+      const quanto = Math.abs(parte - valor) < 0.01 ? reais(valor) : `${reais(valor)} (sua parte: ${reais(parte)})`;
+      return notificar(
+        { usuarios: [usuarioId] },
+        {
+          titulo: "Reembolso ao piloto",
+          corpo: `${quem} pagou ${caixaAlta(descricao)} em ${caixaAlta(cidade)} — ${quanto}${divisao}.`,
+          url: "/reembolsos",
+          tag: "reembolso",
+          whatsapp: { modelo: "reembolso", lacunas: [`${quem} pagou ${caixaAlta(descricao)} em ${caixaAlta(cidade)}${divisao}`, quanto] },
+        },
+      );
+    }),
+  );
   revalidar();
-  return { ok: true, mensagem: "Lançado e já dividido. Os sócios foram avisados; o administrador pode ajustar a divisão depois." };
+  return { ok: true, mensagem: "Lançado e já dividido. Quem vai pagar foi avisado; o administrador pode ajustar a divisão depois." };
 }
 
 /**
@@ -162,27 +165,27 @@ export async function confirmarReembolso(id: string, criterio: "IGUAL" | "POR_HO
   const { error } = await supabase.rpc("confirmar_reembolso", { p_despesa: id, p_criterio: criterio, p_socio: criterio === "DIRETO" ? socio : null });
   if (error) return { ok: false, mensagem: error.message.replace(/^.*?(?:ERROR|error):\s*/, "") };
 
-  // Avisa quem passa a dever: o sócio (DIRETO) ou todos (IGUAL/POR_HORAS).
-  const { data: d } = await supabase.from("despesas").select("descricao, valor, socio_direto_id").eq("id", id).maybeSingle();
-  const alvo = criterio === "DIRETO"
-    ? await supabase.from("socios").select("usuario_id").eq("id", socio!).maybeSingle().then((r) => (r.data?.usuario_id ? [r.data.usuario_id as string] : []))
-    : await supabase.from("socios").select("usuario_id").is("ativo_ate", null).not("usuario_id", "is", null).then((r) => (r.data ?? []).map((s) => s.usuario_id as string));
-  if (alvo.length > 0 && d) {
-    await notificar(
-      { usuarios: alvo },
-      {
-        titulo: "Reembolso ao piloto",
-        corpo: `${d.descricao.replace(/^REEMBOLSO PILOTO: /, "")} — R$ ${Number(d.valor).toFixed(2).replace(".", ",")}${criterio === "DIRETO" ? "" : criterio === "POR_HORAS" ? ", dividido pelas horas voadas" : ", dividido em partes iguais"}.`,
-        url: "/reembolsos",
-        tag: "reembolso",
-        whatsapp: {
-          modelo: "reembolso",
-          lacunas: [
-            `divisão ajustada pelo administrador: ${d.descricao.replace(/^REEMBOLSO PILOTO: /, "")}${criterio === "DIRETO" ? ", só para você" : criterio === "POR_HORAS" ? ", dividido pelas horas voadas" : ", dividido em partes iguais"}`,
-            `R$ ${Number(d.valor).toFixed(2).replace(".", ",")}`,
-          ],
-        },
-      },
+  // Avisa só quem tem parte depois do ajuste (menos o próprio administrador).
+  const { data: d } = await supabase.from("despesas").select("descricao, valor").eq("id", id).maybeSingle();
+  const partes = await partesDoRateio([id]);
+  partes.delete(user.id);
+  if (d) {
+    const desc = d.descricao.replace(/^REEMBOLSO PILOTO: /, "");
+    const como = criterio === "DIRETO" ? ", só para você" : criterio === "POR_HORAS" ? ", dividido pelas horas voadas" : ", dividido em partes iguais";
+    await Promise.all(
+      [...partes].map(([usuarioId, parte]) => {
+        const quanto = Math.abs(parte - Number(d.valor)) < 0.01 ? reais(parte) : `${reais(Number(d.valor))} (sua parte: ${reais(parte)})`;
+        return notificar(
+          { usuarios: [usuarioId] },
+          {
+            titulo: "Reembolso ao piloto",
+            corpo: `Divisão ajustada: ${desc} — ${quanto}${como}.`,
+            url: "/reembolsos",
+            tag: "reembolso",
+            whatsapp: { modelo: "reembolso", lacunas: [`divisão ajustada pelo administrador: ${desc}${como}`, quanto] },
+          },
+        );
+      }),
     );
   }
   revalidar();
@@ -198,9 +201,8 @@ export async function confirmarVarios(ids: string[], criterio: "IGUAL" | "POR_HO
   if (criterio === "DIRETO" && (!socio || !UUID.test(socio))) return { ok: false, mensagem: "Escolha o sócio." };
 
   const supabase = await criarClienteServidor();
-  const avisar = new Set<string>();
+  const ajustados: string[] = [];
   let feitos = 0;
-  let total = 0;
   const falhas: string[] = [];
   for (const id of lista) {
     const { error } = await supabase.rpc("confirmar_reembolso", { p_despesa: id, p_criterio: criterio, p_socio: criterio === "DIRETO" ? socio : null });
@@ -209,34 +211,26 @@ export async function confirmarVarios(ids: string[], criterio: "IGUAL" | "POR_HO
       continue;
     }
     feitos++;
-    const { data: d } = await supabase.from("despesas").select("criterio, socio_direto_id, valor").eq("id", id).maybeSingle();
-    total += Number(d?.valor ?? 0);
-    if (d?.criterio === "DIRETO" && d.socio_direto_id) {
-      const { data: s } = await supabase.from("socios").select("usuario_id").eq("id", d.socio_direto_id).maybeSingle();
-      if (s?.usuario_id) avisar.add(s.usuario_id as string);
-    } else {
-      const { data: todos } = await supabase.from("socios").select("usuario_id").is("ativo_ate", null).not("usuario_id", "is", null);
-      for (const s of todos ?? []) avisar.add(s.usuario_id as string);
-    }
+    ajustados.push(id);
   }
-  if (avisar.size > 0) {
-    await notificar(
-      { usuarios: [...avisar] },
-      {
-        titulo: "Reembolso ao piloto",
-        corpo: `${feitos === 1 ? "1 reembolso teve a divisão ajustada" : `${feitos} reembolsos tiveram a divisão ajustada`} pelo administrador — veja a sua parte.`,
-        url: "/reembolsos",
-        tag: "reembolso",
-        whatsapp: {
-          modelo: "reembolso",
-          lacunas: [
-            `${feitos === 1 ? "1 reembolso teve a divisão ajustada" : `${feitos} reembolsos tiveram a divisão ajustada`} pelo administrador`,
-            `R$ ${total.toFixed(2).replace(".", ",")}${feitos === 1 ? "" : " no total"}`,
-          ],
+  // Um aviso por sócio com parte nos ajustados, com a soma da parte dele.
+  const partes = await partesDoRateio(ajustados);
+  partes.delete(user.id);
+  const titulo = `${feitos === 1 ? "1 reembolso teve a divisão ajustada" : `${feitos} reembolsos tiveram a divisão ajustada`} pelo administrador`;
+  await Promise.all(
+    [...partes].map(([usuarioId, parte]) =>
+      notificar(
+        { usuarios: [usuarioId] },
+        {
+          titulo: "Reembolso ao piloto",
+          corpo: `${titulo} — sua parte: ${reais(parte)}.`,
+          url: "/reembolsos",
+          tag: "reembolso",
+          whatsapp: { modelo: "reembolso", lacunas: [titulo, `sua parte: ${reais(parte)}`] },
         },
-      },
-    );
-  }
+      ),
+    ),
+  );
   revalidar();
   if (feitos === 0) return { ok: false, mensagem: falhas[0] ?? "Nada ajustado." };
   return {
