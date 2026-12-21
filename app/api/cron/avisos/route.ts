@@ -1,5 +1,6 @@
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { garantirEscolhaAberta } from "@/lib/dados/agenda";
+import { reenviarWhatsappPendentes } from "@/lib/whatsapp";
 
 /**
  * Disparo diário dos avisos que dependem da data (agendado em
@@ -35,7 +36,9 @@ export async function GET(pedido: Request) {
     // Cliente da chave secreta no lugar do da sessão (as RPCs da agenda
     // são security definer e não dependem de quem está logado).
     await garantirEscolhaAberta(aeronave.id as string, admin as unknown as Parameters<typeof garantirEscolhaAberta>[1]);
-    return Response.json({ ok: true, em: new Date().toISOString() });
+    // Avisos que esperavam a Meta aprovar o modelo.
+    const reenviados = await reenviarWhatsappPendentes();
+    return Response.json({ ok: true, reenviados, em: new Date().toISOString() });
   } catch (e) {
     const erro = e instanceof Error ? e.message : String(e);
     console.error("cron/avisos:", erro);

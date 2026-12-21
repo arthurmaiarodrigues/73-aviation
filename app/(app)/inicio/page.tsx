@@ -15,6 +15,7 @@ import { listarAnotacoes } from "@/lib/dados/anotacoes";
 import { listarContas } from "@/lib/dados/contas";
 import { ROTULO_BLOQUEIO, agendaDoDia, garantirEscolhaAberta, mesSeguinte, pedidosPendentes, proximasReservas, reservasSemVoo } from "@/lib/dados/agenda";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
+import { reenviarWhatsappPendentes } from "@/lib/whatsapp";
 import { BotaoAcao } from "@/app/(app)/agenda/botoes";
 import { data as fmtData, horas as fmtHoras, horimetro as fmtHorimetro, hoje, inicioDoMes, mesPorExtenso, reais, trimestreDe } from "@/lib/formato";
 import { veDados, podeLancar } from "@/lib/tipos";
@@ -61,6 +62,8 @@ export default async function PaginaInicio({ searchParams }: { searchParams: Pro
   // servidor, como o disparo agendado (/api/cron/avisos) — as RPCs da agenda
   // são security definer.
   after(() => garantirEscolhaAberta(aeronave.id, criarClienteAdmin() as unknown as Parameters<typeof garantirEscolhaAberta>[1]));
+  // WhatsApp que falhou porque o modelo ainda estava em análise na Meta.
+  after(() => reenviarWhatsappPendentes());
 
   const mesProximo = mesSeguinte(mes);
   const [

@@ -170,6 +170,7 @@ export async function enviarWhatsapp(usuarios: string[], aviso: { titulo: string
           modelo: modelo.nome,
           titulo: lacuna(aviso.titulo, 120),
           corpo: valores.join(" | ").slice(0, 300),
+          lacunas: valores,
           tag: aviso.tag ?? null,
         };
         try {
@@ -204,6 +205,64 @@ export async function enviarWhatsapp(usuarios: string[], aviso: { titulo: string
     return envios.reduce<number>((a, b) => a + b, 0);
   } catch (e) {
     console.error("whatsapp:", e);
+    return 0;
+  }
+}
+
+/** Erro da Meta para modelo que ainda não existe/não foi aprovado. */
+function modeloNaoAprovado(erro: string | null): boolean {
+  return Boolean(erro && (erro.includes("132001") || /does not exist/i.test(erro)));
+}
+
+/**
+ * Reenvia os avisos que a Meta recusou porque o modelo ainda estava em
+ * análise ("(#132001) Template name does not exist"). Olha as falhas das
+ * últimas 72 h; cada uma é "reservada" (reenviado_em) antes de sair, então
+ * dois disparos ao mesmo tempo não mandam em dobro. Se o modelo continua
+ * em análise, o reenvio falha de novo e vira uma linha nova, que entra no
+ * próximo disparo. Chamado pelo cron e pelo after() do Início.
+ */
+export async function reenviarWhatsappPendentes(): Promise<number> {
+  try {
+    if (!whatsappConfigurado()) return 0;
+    const admin = criarClienteAdmin();
+    const desde = new Date(Date.now() - 72 * 3600 * 1000).toISOString();
+    const { data, error } = await admin
+      .from("whatsapp_envios")
+      .select("id, usuario_id, modelo, titulo, tag, erro, lacunas")
+      .eq("ok", false)
+      .is("reenviado_em", null)
+      .not("lacunas", "is", null)
+      .not("usuario_id", "is", null)
+      .gte("created_at", desde)
+      .order("created_at")
+      .limit(50);
+    if (error) {
+      console.error("whatsapp: reenvio —", error.message);
+      return 0;
+    }
+    let saiu = 0;
+    for (const e of data ?? []) {
+      if (!modeloNaoAprovado(e.erro as string | null)) continue;
+      const chave = (Object.keys(MODELOS) as ModeloWhatsapp[]).find((k) => MODELOS[k].nome === e.modelo);
+      const lacunas = e.lacunas as unknown;
+      if (!chave || !Array.isArray(lacunas)) continue;
+      const { data: reservada } = await admin
+        .from("whatsapp_envios")
+        .update({ reenviado_em: new Date().toISOString() })
+        .eq("id", e.id)
+        .is("reenviado_em", null)
+        .select("id");
+      if (!reservada?.length) continue;
+      saiu += await enviarWhatsapp([e.usuario_id as string], {
+        titulo: (e.titulo as string | null) ?? "",
+        tag: (e.tag as string | null) ?? undefined,
+        whatsapp: { modelo: chave, lacunas: lacunas.map(String) },
+      });
+    }
+    return saiu;
+  } catch (e) {
+    console.error("whatsapp: reenvio —", e);
     return 0;
   }
 }
