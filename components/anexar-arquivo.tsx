@@ -95,35 +95,40 @@ export function ColarArquivo({
       setAviso(null);
       tratador.current(nomear(arquivo));
     };
+    // Só MOSTRAR o aviso depende de estar de plantão; esconder, nunca.
+    // Soltar na área da tela começa a leitura e deixa o anexo "ocupado"
+    // antes de o soltar chegar aqui — com a checagem, o aviso ficava preso.
+    let vigia: ReturnType<typeof setTimeout> | undefined;
+    const esconder = () => {
+      camadas = 0;
+      clearTimeout(vigia);
+      setArrastando(false);
+    };
     const entrar = (e: DragEvent) => {
       if (!deVez() || !temArquivo(e.dataTransfer)) return;
       camadas += 1;
       setArrastando(true);
     };
     const sair = (e: DragEvent) => {
-      if (!deVez() || !temArquivo(e.dataTransfer)) return;
+      if (!temArquivo(e.dataTransfer)) return;
       camadas = Math.max(0, camadas - 1);
-      if (camadas === 0) setArrastando(false);
+      if (camadas === 0) esconder();
     };
     const sobre = (e: DragEvent) => {
-      if (deVez() && temArquivo(e.dataTransfer) && !dentroDeZona(e)) e.preventDefault();
+      if (!temArquivo(e.dataTransfer)) return;
+      // Enquanto arrasta, o navegador repete o dragover; parou de vir
+      // (soltou fora da janela, cancelou com Esc), o aviso sai sozinho.
+      clearTimeout(vigia);
+      vigia = setTimeout(esconder, 400);
+      if (deVez() && !dentroDeZona(e)) e.preventDefault();
     };
     const soltar = (e: DragEvent) => {
-      if (!deVez() || !temArquivo(e.dataTransfer)) return;
-      if (dentroDeZona(e)) {
-        camadas = 0;
-        setArrastando(false);
-        return;
-      }
+      esconder();
+      if (!deVez() || !temArquivo(e.dataTransfer) || dentroDeZona(e)) return;
       e.preventDefault();
-      camadas = 0;
-      setArrastando(false);
       entregar(e.dataTransfer?.files);
     };
-    const fim = () => {
-      camadas = 0;
-      setArrastando(false);
-    };
+    const fim = () => esconder();
     const colar = (e: ClipboardEvent) => {
       if (!deVez() || dentroDeZona(e)) return;
       const lista = e.clipboardData?.files;
@@ -135,15 +140,17 @@ export function ColarArquivo({
     document.addEventListener("dragenter", entrar);
     document.addEventListener("dragleave", sair);
     document.addEventListener("dragover", sobre);
-    document.addEventListener("drop", soltar);
-    document.addEventListener("dragend", fim);
+    // Na captura: um stopPropagation de quem está embaixo não segura o "soltar".
+    document.addEventListener("drop", soltar, true);
+    document.addEventListener("dragend", fim, true);
     document.addEventListener("paste", colar);
     return () => {
       document.removeEventListener("dragenter", entrar);
       document.removeEventListener("dragleave", sair);
       document.removeEventListener("dragover", sobre);
-      document.removeEventListener("drop", soltar);
-      document.removeEventListener("dragend", fim);
+      document.removeEventListener("drop", soltar, true);
+      document.removeEventListener("dragend", fim, true);
+      clearTimeout(vigia);
       document.removeEventListener("paste", colar);
       const i = pilha.indexOf(eu);
       if (i >= 0) pilha.splice(i, 1);
