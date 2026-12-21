@@ -80,8 +80,12 @@ function lerCampos(form: FormData): { ok: true; campos: Campos; manuais: { socio
   if (!Number.isInteger(categoria_id)) return { ok: false, mensagem: "Escolha a categoria." };
   // "Pelo voo" é IGUAL no banco + rateio_pelo_voo: o que não casar com o voo segue igual.
   const pedido = texto(form, "criterio") ?? "IGUAL";
-  const peloVoo = pedido === "PELO_VOO";
-  const vooRateio = peloVoo ? uuid(form, "voo_rateio") : null;
+  const itens = itensDaNota(form);
+  // "Pelo voo" sem voo escolhido, mas com os itens ligados aos voos deles:
+  // os itens já dizem quem paga; o que sobrar vai igual.
+  const vooEscolhido = pedido === "PELO_VOO" ? uuid(form, "voo_rateio") : null;
+  const peloVoo = pedido === "PELO_VOO" && (vooEscolhido !== null || !itens.some((i) => i.voo_id));
+  const vooRateio = peloVoo ? vooEscolhido : null;
   if (peloVoo && !vooRateio) return { ok: false, mensagem: "Rateio pelo voo: escolha o voo." };
   const criterio = (peloVoo ? "IGUAL" : pedido) as CriterioRateio;
   if (!CRITERIOS.includes(criterio)) return { ok: false, mensagem: "Critério de rateio inválido." };
@@ -94,7 +98,6 @@ function lerCampos(form: FormData): { ok: true; campos: Campos; manuais: { socio
     if (Math.abs(soma - 100) > 0.01) return { ok: false, mensagem: `Os percentuais somam ${soma.toFixed(2).replace(".", ",")} %; precisam somar 100 %.` };
   }
 
-  const itens = itensDaNota(form);
   const usaHoras = criterio === "POR_HORAS" || itens.some((i) => i.criterio === "POR_HORAS");
   const pagadorBruto = texto(form, "pagador");
   return {

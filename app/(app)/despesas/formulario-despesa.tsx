@@ -2,7 +2,7 @@
 
 import { ZonaDeArquivo } from "@/components/zona-de-arquivo";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { useEnvioSemLimpar } from "@/lib/use-envio";
 import { Loader2, Save, Trash2 } from "lucide-react";
@@ -175,10 +175,18 @@ export function FormularioDespesa({
   }, [categoriaNome, data, voosRecentes]);
 
   const temItemDeVoo = itens.some((i) => i.voo_id);
+  const sugeriuVoo = useRef(false);
   useEffect(() => {
     if (edicao) return;
     if (temItemDeVoo) {
+      // Os itens já foram ligados aos voos deles: a sugestão "voo do dia"
+      // (posta antes de os itens chegarem) sai, e o resto volta a ser igual.
       setSugestao(null);
+      if (sugeriuVoo.current) {
+        sugeriuVoo.current = false;
+        setCriterio((c) => (c === "PELO_VOO" ? "IGUAL" : c));
+        setVooRateio("");
+      }
       return;
     }
     if (!vooDoDia) {
@@ -188,6 +196,7 @@ export function FormularioDespesa({
     // Pelo voo: segue a divisão dele (um sócio, vários ou a sociedade).
     setCriterio("PELO_VOO");
     setVooRateio(vooDoDia.id);
+    sugeriuVoo.current = true;
     const quem = vooDoDia.dividido ? "dividido entre sócios" : vooDoDia.socio_id ? `de ${vooDoDia.socio}` : "da sociedade";
     setSugestao(`Voo de ${fmtData(vooDoDia.data)} (${vooDoDia.origem ?? "?"} → ${vooDoDia.destino ?? "?"}), ${quem}: a despesa vai para quem estava nele.`);
   }, [vooDoDia, edicao, temItemDeVoo]);
@@ -373,7 +382,10 @@ export function FormularioDespesa({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="criterio">Rateio</Label>
-            <Select id="criterio" name="criterio" value={criterio} onChange={(e) => setCriterio(e.target.value as CriterioTela)} className="h-12">
+            <Select id="criterio" name="criterio" value={criterio} onChange={(e) => {
+                sugeriuVoo.current = false;
+                setCriterio(e.target.value as CriterioTela);
+              }} className="h-12">
               {CRITERIOS.map((c) => (
                 <option key={c} value={c}>
                   {ROTULO_CRITERIO[c]}
@@ -436,8 +448,8 @@ export function FormularioDespesa({
         {criterio === "PELO_VOO" && (
           <div className="space-y-1.5">
             <Label htmlFor="voo_rateio">Voo</Label>
-            <Select id="voo_rateio" name="voo_rateio" value={vooRateio} onChange={(e) => setVooRateio(e.target.value)} required className="h-12">
-              <option value="">Escolha o voo…</option>
+            <Select id="voo_rateio" name="voo_rateio" value={vooRateio} onChange={(e) => setVooRateio(e.target.value)} required={!temItemDeVoo} className="h-12">
+              <option value="">{temItemDeVoo ? "Nenhum: só os itens ligados aos voos" : "Escolha o voo…"}</option>
               {voosRecentes.map((v) => (
                 <option key={v.id} value={v.id}>
                   {rotuloVoo(v)}
