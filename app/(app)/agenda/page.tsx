@@ -63,8 +63,11 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
     direitosDoMes(aeronave.id, mes),
   ]);
 
-  const opcoesSocios = admin ? socios.map((so) => ({ id: so.id, apelido: so.apelido })) : undefined;
-  const podeReservar = Boolean(socioLogado) || admin;
+  // O admin e o piloto marcam em nome de um sócio (o piloto sempre escolhe — v57).
+  const pilotoReserva = piloto && Boolean(usuario.pilotoId);
+  const opcoesSocios = admin || pilotoReserva ? socios.map((so) => ({ id: so.id, apelido: so.apelido })) : undefined;
+  const podeReservar = Boolean(socioLogado) || admin || pilotoReserva;
+  const podeMexer = (r: { socio_id: string; autor_id: string | null }) => r.socio_id === socioLogado || admin || (pilotoReserva && r.autor_id === usuario.id);
   // Direito do mês: a parte de cada sócio nos dias seg–qui e sex–dom, pela cota (v55).
   const corDe = new Map(socios.map((so) => [so.id, so.cor]));
   const fracao = (p: number) => (Math.abs(p - 1 / 3) < 0.01 ? "1/3" : Math.abs(p - 0.25) < 0.01 ? "1/4" : Math.abs(p - 0.5) < 0.01 ? "1/2" : `${(p * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
@@ -194,7 +197,7 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
             <CardDescription>Cabendo na sua parte dos dias do mês, a reserva confirma na hora. Passou: vira pedido aos outros sócios. Até 60 dias à frente.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {podeReservar ? <FormularioReserva hoje={h} aerodromos={aerodromos} socios={opcoesSocios} meuSocioId={socioLogado} /> : <p className="text-sm text-marinho-300">Só sócio reserva.</p>}
+            {podeReservar ? <FormularioReserva hoje={h} aerodromos={aerodromos} socios={opcoesSocios} meuSocioId={socioLogado} escolherSocio={pilotoReserva} /> : <p className="text-sm text-marinho-300">Só sócio reserva.</p>}
             <ListaOrdenavel
               className="divide-y divide-marinho-100 text-sm dark:divide-marinho-300"
               opcoes={[
@@ -215,16 +218,16 @@ export default async function PaginaAgenda({ searchParams }: { searchParams: Pro
                   {r.destino && <span className="text-marinho-300">→ {r.destino}</span>}
                   {r.origem === "SEMANA" && <Badge variant="neutro">bloco</Badge>}
                   {r.pendente && <Badge variant="atencao">pedido aguardando</Badge>}
-                  {(r.socio_id === socioLogado || admin) && r.fim >= h && (
+                  {podeMexer(r) && r.fim >= h && (
                     <BotaoAcao acao="cancelar" id={r.id} rotulo="Cancelar" variant="fantasma" confirmar="Cancelar esta reserva?" />
                   )}
-                  {(r.socio_id === socioLogado || admin) && r.fim >= h && (
+                  {podeMexer(r) && r.fim >= h && (
                     <details className="basis-full">
                       <summary className="cursor-pointer text-xs font-semibold text-laranja-700">editar</summary>
                       <FormularioEditarReserva
                         reserva={{ id: r.id, inicio: r.inicio, fim: r.fim, destino: r.destino, motivo: r.motivo, socio_id: r.socio_id }}
                         aerodromos={aerodromos}
-                        socios={opcoesSocios}
+                        socios={admin ? opcoesSocios : undefined}
                       />
                     </details>
                   )}

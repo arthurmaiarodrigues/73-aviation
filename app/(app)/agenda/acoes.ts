@@ -67,12 +67,16 @@ async function apelidoDoSocio(socioId: string | null, padrao: string | null): Pr
 
 export async function reservar(_a: Resultado, form: FormData): Promise<Resultado> {
   const { user, usuario } = await usuarioDaSessao();
-  if (!user || !usuario?.ativo || (!usuario.socioId && usuario.perfil !== "admin")) return { ok: false, mensagem: "Só sócio reserva." };
+  const pilotoReserva = usuario?.perfil === "piloto" && Boolean(usuario.pilotoId);
+  if (!user || !usuario?.ativo || (!usuario.socioId && usuario.perfil !== "admin" && !pilotoReserva)) return { ok: false, mensagem: "Só sócio reserva." };
   const inicio = texto(form, "inicio");
   const fim = texto(form, "fim") ?? inicio;
   if (!inicio) return { ok: false, mensagem: "Informe o dia." };
   const socioBruto = texto(form, "socio_id");
-  const socioId = usuario.perfil === "admin" && socioBruto && UUID.test(socioBruto) ? socioBruto : null;
+  const socioId = (usuario.perfil === "admin" || pilotoReserva) && socioBruto && UUID.test(socioBruto) ? socioBruto : null;
+  if (pilotoReserva && !socioId) return { ok: false, mensagem: "Escolha em nome de qual sócio é a reserva." };
+  // Marcada por outra pessoa (admin ou piloto): o sócio fica sabendo.
+  const porOutro = socioId && socioId !== usuario.socioId ? usuario.nome.split(" ")[0].toUpperCase() : null;
   const supabase = await criarClienteServidor();
   const { data: reservaId, error } = await supabase.rpc("reservar", {
     p_inicio: inicio,
@@ -86,6 +90,17 @@ export async function reservar(_a: Resultado, form: FormData): Promise<Resultado
   const apelido = await apelidoDoSocio(socioId, usuario.socioApelido);
   const quando = `${fmtData(inicio)}${fim && fim !== inicio ? ` a ${fmtData(fim)}` : ""}${destino ? ` → ${destino.toUpperCase()}` : ""}`;
   const { data: feita } = await supabase.from("reservas").select("pendente, feriado, socio_id").eq("id", reservaId as string).maybeSingle();
+
+  if (porOutro && feita?.socio_id) {
+    const situacao = feita.pendente ? "marcada por " + porOutro + " — virou pedido aos outros sócios" : "confirmada (marcada por " + porOutro + ")";
+    await avisarSocio(feita.socio_id, {
+      titulo: "Reserva em seu nome",
+      corpo: `${porOutro} marcou o avião para você: ${quando}${feita.pendente ? " (pedido aos outros sócios)" : ""}.`,
+      url: "/agenda",
+      tag: "agenda",
+      whatsapp: { modelo: "reserva", lacunas: [apelido, periodoWhats(inicio, fim, destino), situacao] },
+    });
+  }
 
   if (feita?.pendente) {
     // Dentro do bloco de alguém, quem decide é o titular; fora, os outros sócios.
@@ -129,6 +144,13 @@ export async function reservar(_a: Resultado, form: FormData): Promise<Resultado
   await notificar({ perfis: ["piloto"] }, { titulo: "Voo agendado", corpo: `${apelido}: ${quando}.`, url: "/agenda", tag: "agenda", whatsapp: { modelo: "reserva", lacunas: [apelido, periodoWhats(inicio, fim, destino), "confirmada"] } });
   revalidar();
   return { ok: true, mensagem: socioId && socioId !== usuario.socioId ? `Reserva feita em nome de ${apelido}.` : "Reserva feita." };
+}
+
+/** Avisa um sócio (o login ligado a ele). */
+async function avisarSocio(socioId: string, aviso: Parameters<typeof notificar>[1]) {
+  const supabase = await criarClienteServidor();
+  const { data } = await supabase.from("socios").select("usuario_id").eq("id", socioId).maybeSingle();
+  if (data?.usuario_id) await notificar({ usuarios: [data.usuario_id as string] }, aviso);
 }
 
 /** Avisa os sócios (menos um) — os logins ligados a eles. */
@@ -224,7 +246,9 @@ export async function editarReserva(_a: Resultado, form: FormData): Promise<Resu
   });
   if (error) return { ok: false, mensagem: traduzir(error.message) };
   const destino = texto(form, "destino");
-  const apelido = await apelidoDoSocio(socioId, usuario.socioApelido);
+  // O sócio da reserva (o admin ou o piloto podem estar editando a de outro).
+  const { data: editada } = await supabase.from("reservas").select("socio_id").eq("id", id).maybeSingle();
+  const apelido = await apelidoDoSocio((editada?.socio_id as string | undefined) ?? socioId, usuario.socioApelido);
   await notificar(
     { perfis: ["piloto"] },
     {

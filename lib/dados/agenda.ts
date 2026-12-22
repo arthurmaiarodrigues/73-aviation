@@ -43,6 +43,8 @@ export type LinhaFila = {
 export type Reserva = {
   id: string;
   socio_id: string;
+  /** Login que lançou a reserva (o piloto edita/cancela só as dele). */
+  autor_id: string | null;
   socio: string;
   cor: string;
   inicio: string;
@@ -197,7 +199,7 @@ export async function vezDeEscolher(aeronaveId: string, mes: string): Promise<st
   return (data as string | null) ?? null;
 }
 
-const SELECT_RESERVA = "id, socio_id, inicio, fim, destino, motivo, origem, pendente, feriado, socios!reservas_socio_id_fkey ( apelido, cor ), reserva_respostas ( socio_id, concorda, socios ( apelido ) )";
+const SELECT_RESERVA = "id, socio_id, autor_id, inicio, fim, destino, motivo, origem, pendente, feriado, socios!reservas_socio_id_fkey ( apelido, cor ), reserva_respostas ( socio_id, concorda, socios ( apelido ) )";
 
 function mapearReserva(r: Record<string, unknown>): Reserva {
   const socio = r.socios as { apelido: string; cor: string } | null;
@@ -209,6 +211,7 @@ function mapearReserva(r: Record<string, unknown>): Reserva {
   return {
     id: r.id as string,
     socio_id: r.socio_id as string,
+    autor_id: (r.autor_id as string | null) ?? null,
     socio: socio?.apelido ?? "",
     cor: socio?.cor ?? "#0E2846",
     inicio: r.inicio as string,

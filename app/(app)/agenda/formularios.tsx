@@ -27,8 +27,20 @@ function Botao({ rotulo, icone, pendente }: { rotulo: string; icone: React.React
 
 type SocioOpcao = { id: string; apelido: string };
 
-/** Reserva nova. O admin escolhe em nome de quem (padrão: ele mesmo). */
-export function FormularioReserva({ hoje, aerodromos, socios, meuSocioId }: { hoje: string; aerodromos: string[]; socios?: SocioOpcao[]; meuSocioId?: string | null }) {
+/** Reserva nova. O admin escolhe em nome de quem (padrão: ele mesmo); o piloto escolhe sempre (escolherSocio). */
+export function FormularioReserva({
+  hoje,
+  aerodromos,
+  socios,
+  meuSocioId,
+  escolherSocio = false,
+}: {
+  hoje: string;
+  aerodromos: string[];
+  socios?: SocioOpcao[];
+  meuSocioId?: string | null;
+  escolherSocio?: boolean;
+}) {
   const [estado, aoEnviar, pendente] = useEnvioSemLimpar(reservar, INICIAL);
   return (
     <form onSubmit={aoEnviar} className="space-y-3">
@@ -38,7 +50,8 @@ export function FormularioReserva({ hoje, aerodromos, socios, meuSocioId }: { ho
           <Label htmlFor="r-socio" className="text-xs">
             Em nome de
           </Label>
-          <Select id="r-socio" name="socio_id" defaultValue={meuSocioId ?? socios[0]?.id ?? ""}>
+          <Select id="r-socio" name="socio_id" defaultValue={escolherSocio ? "" : (meuSocioId ?? socios[0]?.id ?? "")} required={escolherSocio}>
+            {escolherSocio && <option value="">Escolha o sócio…</option>}
             {socios.map((so) => (
               <option key={so.id} value={so.id}>
                 {so.apelido}
