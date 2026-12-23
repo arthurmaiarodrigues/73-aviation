@@ -77,3 +77,31 @@ export async function notificar(destino: { usuarios?: string[]; perfis?: ("admin
     return 0;
   }
 }
+
+/**
+ * Aviso da agenda (reserva confirmada, alterada, cancelada): vai para TODOS —
+ * sócios na sociedade e pilotos ativos (pedido do Arthur, 23/12/2026). `exceto`
+ * tira quem fez a ação (já viu na tela) e quem recebeu um aviso próprio (o dono
+ * da reserva), para ninguém receber duas mensagens do mesmo fato.
+ */
+export async function notificarAgenda(aviso: Aviso, exceto: (string | null | undefined)[] = []): Promise<number> {
+  try {
+    const admin = criarClienteAdmin();
+    const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Bahia" });
+    const [{ data: socios }, { data: pilotos }] = await Promise.all([
+      admin.from("socios").select("usuario_id, ativo_ate").not("usuario_id", "is", null),
+      admin.from("usuarios").select("id").eq("perfil", "piloto").eq("ativo", true),
+    ]);
+    const fora = new Set(exceto.filter(Boolean) as string[]);
+    const ids = [
+      ...(socios ?? []).filter((s) => !s.ativo_ate || (s.ativo_ate as string) >= hoje).map((s) => s.usuario_id as string),
+      ...(pilotos ?? []).map((p) => p.id as string),
+    ].filter((id) => !fora.has(id));
+    const unicos = [...new Set(ids)];
+    if (unicos.length === 0) return 0;
+    return await notificar({ usuarios: unicos }, aviso);
+  } catch (e) {
+    console.error("aviso da agenda:", e);
+    return 0;
+  }
+}

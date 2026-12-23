@@ -2,7 +2,7 @@ import "server-only";
 
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { data as fmtData, hoje } from "@/lib/formato";
-import { notificar } from "@/lib/push";
+import { notificar, notificarAgenda } from "@/lib/push";
 import { periodoWhats } from "@/lib/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -155,7 +155,7 @@ export async function garantirEscolhaAberta(aeronaveId: string, cliente?: Client
     const quando = `${fmtData(r.inicio)}${r.fim !== r.inicio ? ` a ${fmtData(r.fim)}` : ""}${r.destino ? ` → ${r.destino}` : ""}`;
     const periodo = periodoWhats(r.inicio, r.fim, r.destino);
     const dono = so?.apelido ?? "Sócio";
-    await notificar({ perfis: ["piloto"] }, { titulo: "Voo agendado", corpo: `${dono}: ${quando}.`, url: "/agenda", tag: "agenda", whatsapp: { modelo: "reserva", lacunas: [dono, periodo, "confirmada"] } });
+    await notificarAgenda({ titulo: "Voo agendado", corpo: `${dono}: ${quando}.`, url: "/agenda", tag: "agenda", whatsapp: { modelo: "reserva", lacunas: [dono, periodo, "confirmada"] } }, [so?.usuario_id]);
     if (so?.usuario_id) await notificar({ usuarios: [so.usuario_id] }, { titulo: "Pedido aprovado", corpo: `Seu pedido de ${quando} foi aprovado (ninguém precisou do avião).`, url: "/agenda", tag: "agenda", whatsapp: { modelo: "reserva", lacunas: [dono, periodo, "aprovada (ninguém precisou do avião em 48 horas)"] } });
   }
 }
